@@ -5,6 +5,7 @@ import { wczytajListeZasobow } from '../src/catalog/xlsx';
 import { zestawienie } from '../src/calc/zestawienie';
 import { zbudujSiatke } from '../src/calc/siatka';
 import { etykietaWymiaru, tytulProjektu, wymiarTytulu, wymiaryCalkowite } from '../src/calc/wymiary';
+import { wzorWarszawa as warszawa } from '../src/wzory';
 import type { Projekt } from '../src/model/projekt';
 
 const buf = (p: string) => {
@@ -22,23 +23,6 @@ const SZAFIR = 'M-20-270-012', SZARY = 'M-20-270-010', NIEB = 'M-20-270-005';
 const prost = (w: number, h: number, kolor: string): Projekt => ({
   modelId: 'C2', kolorTla: kolor, obrys: [{ tryb: 'dodaj', x: 0, y: 0, w, h }], strefy: [],
 });
-
-// Wzór główny: 135×121 + występ dolny 93×5 (po 21 płytek z boków) + występ prawy 5×10 (4 płytki od góry).
-const warszawa: Projekt = {
-  modelId: 'C2',
-  kolorTla: SZAFIR,
-  obrys: [
-    { tryb: 'dodaj', x: 0, y: 0, w: 135, h: 121 },
-    { tryb: 'dodaj', x: 21, y: 121, w: 93, h: 5 },
-    { tryb: 'dodaj', x: 135, y: 4, w: 5, h: 10 },
-  ],
-  strefy: [
-    { x: 4, y: 6, w: 59, h: 109, indeks: SZARY, opis: 'pole gry 1' },
-    { x: 72, y: 6, w: 59, h: 109, indeks: SZARY, opis: 'pole gry 2' },
-    { x: 24, y: 6, w: 19, h: 22, indeks: NIEB }, { x: 24, y: 93, w: 19, h: 22, indeks: NIEB },
-    { x: 92, y: 6, w: 19, h: 22, indeks: NIEB }, { x: 92, y: 93, w: 19, h: 22, indeks: NIEB },
-  ],
-};
 
 describe('katalog', () => {
   it('ma kolory wszystkich modeli i pomija Courty 3, Flex 4 i M-20-260-018', () => {

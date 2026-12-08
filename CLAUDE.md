@@ -1,0 +1,31 @@
+# Courty – projektant boisk: zasady dla Claude
+
+Aplikacja przeglądarkowa (TypeScript + React + Vite) do projektowania boisk z płytek modułowych Courty firmy Sport Grupa. Wynik: arkusz PDF (A3) z rzutem na siatce płytek, liniami, wymiarami, zestawieniem i tabelką oraz Excel z zestawieniem.
+
+Pełne ustalenia są w projekcie claude.ai „Schematy boisk” (dokument „Specyfikacja wyniku: projekt boiska z płytek” i plik „03 Wiedza i ustalenia.md”). Gdy ich nie widzisz, poniższe zasady obowiązują.
+
+## Współpraca
+- Odpowiadaj po polsku, prosto, pełnymi zdaniami; zaczynaj od wyniku albo pytania. Pytania numeruj.
+- Decyzje techniczne podejmuj sam z krótkim uzasadnieniem. O sprawy branżowe (płytki, kolory, montaż, magazyn, inwestor) pytaj Kasię.
+- Nie zgaduj danych materiałowych (indeksy, kolory, RAL, wymiary płytek): bierz je z `dane/` albo pytaj.
+- Każdą nową decyzję zapisz (specyfikacja / „Wiedza i ustalenia” / ten plik) i powiedz, co dopisałeś.
+
+## Dane
+- `dane/Płytki - indeksy.xlsx`, `dane/Obrzeża - indeksy.xlsx`: listy zasobów z programu magazynowego, czytane bez przeróbek.
+- `dane/konfiguracja.json`: modele, pomijane indeksy, nazwy kolorów, kolory ekranowe, farby. Palety płytek i farb muszą być rozszerzalne bez zmian w kodzie.
+- Pomijaj Courty 3 (M-20-280-*), Courty Flex 4 (M-20-300-*) i M-20-260-018.
+
+## Zasady liczenia (testy w `tests/`)
+- Model projektu w całych płytkach; cm = liczba płytek × bok płytki modelu (C1/C2 25,62; CF 30,55; CB 32,86). Obrzeże: 5 cm, Flex 8 cm.
+- Zestawienie zawsze pełne i bez zapasu. Obrzeża = boki płytek na krawędzi obrysu, w zestawieniu po połowie męskie i żeńskie. Narożniki tylko w narożach wypukłych.
+- Kontrole: Warszawa 16 850 / 532 / 8, Przemyśl 3234 / 238 / 4, Białoruś 6322 / 334 / 4, Żyrardów 10 560 / 424 / 4.
+- Nazwa w Excelu: „Courty 2 szary RAL 7040”; Flex sama nazwa koloru; obrzeża i narożniki bez RAL („Obrzeże męskie Courty 2 grafitowe”); kolor „bez RAL” = na zamówienie z nazwą i RAL od projektanta.
+- Tytuł: główny prostokąt (bez występów) z obrzeżem, zaokrąglony do pół metra.
+
+## Linie
+- 5 cm, ciągłe lub przerywane, kolor farby zawsze wybiera projektant; legenda kolorów na arkuszu. Metrów linii nie liczymy.
+- Dopasowanie do siatki: parzysta liczba płytek → oś boiska na łączeniu płytek, nieparzysta → przez środek płytki. Każda linia prosta na najbliższym łączeniu albo środku płytki, symetrycznie względem osi (maks. 6,4 cm). Łuki: środek dopasowany, promień wg przepisów.
+- Sporty: koszykówka (2 układy), siatkówka, piłka ręczna, badminton, tenis, pickleball.
+
+## Polecenia
+- `npm test` – testy (vitest), `npx tsc --noEmit` – typy, `npm run dev` – podgląd, `npm run build` – jeden plik HTML w `dist/`.

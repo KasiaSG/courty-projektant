@@ -1,0 +1,286 @@
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { kolorySerii, type Katalog } from '../catalog/katalog';
+import { zbudujSiatke } from '../calc/siatka';
+import { zestawienie as policzZestawienie } from '../calc/zestawienie';
+import { formatCm, tytulProjektu, wymiaryCalkowite, etykietaWymiaru } from '../calc/wymiary';
+import type { OperacjaObrysu, Projekt, ProstokatPlytek, Strefa } from '../model/projekt';
+import { nowyProjekt, wzorWarszawa } from '../wzory';
+import { ladujKatalog } from './ladujKatalog';
+import { Rzut, type Narzedzie } from './Rzut';
+
+type Zazn = { rodzaj: 'obrys' | 'strefa'; i: number } | null;
+
+const NARZEDZIA: { id: Narzedzie; nazwa: string; opis: string }[] = [
+  { id: 'wybierz', nazwa: 'Przesuwanie', opis: 'Przeciągnij, żeby przesunąć widok; kółko myszy powiększa' },
+  { id: 'dodaj', nazwa: '+ Obrys', opis: 'Przeciągnij, żeby dodać płytki (np. występ)' },
+  { id: 'odejmij', nazwa: '− Obrys', opis: 'Przeciągnij, żeby usunąć płytki (np. wcięcie)' },
+  { id: 'strefa', nazwa: 'Strefa koloru', opis: 'Przeciągnij, żeby pomalować prostokąt płytek wybranym kolorem' },
+];
+
+const fmtSzt = (n: number) => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, '\u00a0');
+
+function Liczba({ v, on, min }: { v: number; on: (n: number) => void; min?: number }) {
+  return (
+    <input type="number" value={v} min={min} step={1}
+      onChange={(e) => { const n = Math.round(Number(e.target.value)); if (e.target.value !== '' && Number.isFinite(n) && (min === undefined || n >= min)) on(n); }} />
+  );
+}
+
+function PolaProstokata<T extends ProstokatPlytek>({ r, upd }: { r: T; upd: (f: (r: T) => void) => void }) {
+  return (
+    <span className="pola" onClick={(e) => e.stopPropagation()}>
+      x<Liczba v={r.x} on={(n) => upd((q) => (q.x = n))} /> y<Liczba v={r.y} on={(n) => upd((q) => (q.y = n))} />
+      szer.<Liczba v={r.w} min={1} on={(n) => upd((q) => (q.w = n))} /> wys.<Liczba v={r.h} min={1} on={(n) => upd((q) => (q.h = n))} />
+    </span>
+  );
+}
+
+export function App() {
+  const [katalog, setKatalog] = useState<Katalog | null>(null);
+  const [blad, setBlad] = useState<string | null>(null);
+  const [{ historia, poz }, setStan] = useState({ historia: [structuredClone(wzorWarszawa)] as Projekt[], poz: 0 });
+  const projekt = historia[poz];
+  const [narzedzie, setNarzedzie] = useState<Narzedzie>('wybierz');
+  const [kolorStrefy, setKolorStrefy] = useState('M-20-270-005');
+  const [pokazSiatke, setPokazSiatke] = useState(true);
+  const [zazn, setZazn] = useState<Zazn>(null);
+
+  useEffect(() => { ladujKatalog().then(setKatalog, (e) => setBlad(String(e))); }, []);
+
+  const zmien = useCallback((f: (p: Projekt) => Projekt) => {
+    setStan(({ historia: h, poz: i }) => {
+      const nowa = [...h.slice(0, i + 1), f(structuredClone(h[i]))].slice(-100);
+      return { historia: nowa, poz: nowa.length - 1 };
+    });
+  }, []);
+  const cofnij = () => setStan((s) => ({ ...s, poz: Math.max(0, s.poz - 1) }));
+  const ponow = () => setStan((s) => ({ ...s, poz: Math.min(s.historia.length - 1, s.poz + 1) }));
+
+  useEffect(() => {
+    const h = (e: KeyboardEvent) => {
+      if (!(e.ctrlKey || e.metaKey) || (e.target as HTMLElement).tagName === 'INPUT') return;
+      if (e.key === 'z') { e.preventDefault(); e.shiftKey ? ponow() : cofnij(); }
+      if (e.key === 'y') { e.preventDefault(); ponow(); }
+    };
+    window.addEventListener('keydown', h);
+    return () => window.removeEventListener('keydown', h);
+  });
+
+  const model = katalog?.modele.find((m) => m.id === projekt.modelId);
+  const kolory = useMemo(() => (katalog ? kolorySerii(katalog, projekt.modelId) : []), [katalog, projekt.modelId]);
+
+  const wynik = useMemo(() => {
+    if (!katalog || !model) return null;
+    try {
+      const siatka = zbudujSiatke(projekt);
+      return { siatka, zest: policzZestawienie(projekt, katalog), wym: wymiaryCalkowite(siatka, model) };
+    } catch (e) { return { blad: String(e) }; }
+  }, [projekt, katalog, model]);
+
+  if (blad) return <div className="komunikat">Nie udało się wczytać katalogu: {blad}</div>;
+  if (!katalog || !model || !wynik) return <div className="komunikat">Wczytuję katalog materiałów…</div>;
+
+  const narysuj = (r: ProstokatPlytek) => {
+    if (narzedzie === 'strefa') {
+      zmien((p) => { p.strefy.push({ ...r, indeks: kolorStrefy }); return p; });
+      setZazn({ rodzaj: 'strefa', i: projekt.strefy.length });
+    } else if (narzedzie === 'dodaj' || narzedzie === 'odejmij') {
+      zmien((p) => { p.obrys.push({ ...r, tryb: narzedzie }); return p; });
+      setZazn({ rodzaj: 'obrys', i: projekt.obrys.length });
+    }
+  };
+
+  const zmienModel = (id: string) => zmien((p) => {
+    const kol = kolorySerii(katalog, id);
+    const zamien = (ind: string) => {
+      if (kol.some((k) => k.indeks === ind)) return ind;
+      const stary = katalog.kolory.find((k) => k.indeks === ind);
+      return (kol.find((k) => stary && k.ral && k.ral === stary.ral) ?? kol.find((k) => stary && k.kolor === stary.kolor) ?? kol[0]).indeks;
+    };
+    p.modelId = id;
+    p.kolorTla = zamien(p.kolorTla);
+    p.strefy.forEach((s) => (s.indeks = zamien(s.indeks)));
+    return p;
+  });
+
+  const zapisz = () => {
+    const blob = new Blob([JSON.stringify({ format: 'courty-boisko', wersja: 1, projekt }, null, 2)], { type: 'application/json' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `boisko ${tytulProjektu(projekt.obrys, model)}.boisko`;
+    a.click();
+    URL.revokeObjectURL(a.href);
+  };
+  const otworz = async (f: File) => {
+    try {
+      const d = JSON.parse(await f.text());
+      const p: Projekt = d.projekt ?? d;
+      if (!Array.isArray(p.obrys) || !Array.isArray(p.strefy)) throw new Error('to nie jest plik projektu boiska');
+      zmien(() => p);
+      setZazn(null);
+    } catch (e) { alert(`Nie udało się otworzyć pliku: ${e instanceof Error ? e.message : e}`); }
+  };
+
+  const kolorNazwa = (ind: string) => {
+    const k = katalog.kolory.find((c) => c.indeks === ind);
+    if (!k) return ind;
+    if (k.naZamowienie) return `na zamówienie${projekt.koloryWlasne?.[ind] ? `: ${projekt.koloryWlasne[ind].kolor}` : ''}`;
+    return k.ral ? `${k.kolor} RAL ${k.ral}` : k.kolor;
+  };
+  const ekran = (ind: string) => projekt.koloryWlasne?.[ind]?.ekran ?? katalog.kolory.find((k) => k.indeks === ind)?.ekran ?? '#ccc';
+  const naZamowienie = [...new Set([projekt.kolorTla, ...projekt.strefy.map((s) => s.indeks)])]
+    .filter((ind) => katalog.kolory.find((k) => k.indeks === ind)?.naZamowienie);
+
+  const wyborKoloru = (value: string, onChange: (v: string) => void) => (
+    <span className="wyborKoloru">
+      <i style={{ background: ekran(value) }} />
+      <select value={value} onChange={(e) => onChange(e.target.value)}>
+        {kolory.map((k) => <option key={k.indeks} value={k.indeks}>{kolorNazwa(k.indeks)} · {k.indeks}</option>)}
+      </select>
+    </span>
+  );
+
+  const zest = 'zest' in wynik ? wynik.zest : null;
+  const wym = 'wym' in wynik ? wynik.wym : null;
+  const glowny = projekt.obrys.find((o) => o.tryb === 'dodaj');
+
+  return (
+    <div className="aplikacja">
+      <header>
+        <div className="marka">Courty <b>projektant boisk</b></div>
+        <div className="tytul">
+          {model.nazwa} · Plan boiska {tytulProjektu(projekt.obrys, model)}
+        </div>
+        <div className="akcje">
+          <button onClick={cofnij} disabled={poz === 0} title="Ctrl+Z">Cofnij</button>
+          <button onClick={ponow} disabled={poz >= historia.length - 1} title="Ctrl+Y">Ponów</button>
+          <span className="sep" />
+          <button onClick={() => { zmien(() => nowyProjekt()); setZazn(null); }}>Nowy</button>
+          <button onClick={() => { zmien(() => structuredClone(wzorWarszawa)); setZazn(null); }}>Wzór Warszawa</button>
+          <label className="przycisk">Otwórz…<input type="file" accept=".boisko,.json" hidden onChange={(e) => e.target.files?.[0] && otworz(e.target.files[0])} /></label>
+          <button className="glowny" onClick={zapisz}>Zapisz projekt</button>
+        </div>
+      </header>
+
+      <aside className="lewy">
+        <section>
+          <h3>Płytki</h3>
+          <label className="wiersz">Model
+            <select value={projekt.modelId} onChange={(e) => zmienModel(e.target.value)}>
+              {katalog.modele.map((m) => <option key={m.id} value={m.id}>{m.nazwa} ({m.bokPlytkiCm.toString().replace('.', ',')} cm)</option>)}
+            </select>
+          </label>
+          <label className="wiersz">Kolor tła
+            {wyborKoloru(projekt.kolorTla, (v) => zmien((p) => ((p.kolorTla = v), p)))}
+          </label>
+          {naZamowienie.map((ind) => {
+            const w = projekt.koloryWlasne?.[ind] ?? { kolor: '', ral: '', ekran: '#888888' };
+            const ust = (f: (q: { kolor: string; ral: string | null; ekran: string }) => void) =>
+              zmien((p) => { const q = { ...w }; f(q); p.koloryWlasne = { ...p.koloryWlasne, [ind]: q }; return p; });
+            return (
+              <div key={ind} className="naZamowienie">
+                <div className="maly">Kolor na zamówienie ({ind})</div>
+                <input placeholder="nazwa koloru" value={w.kolor} onChange={(e) => ust((q) => (q.kolor = e.target.value))} />
+                <input placeholder="RAL" value={w.ral ?? ''} onChange={(e) => ust((q) => (q.ral = e.target.value || null))} />
+                <input type="color" value={w.ekran} onChange={(e) => ust((q) => (q.ekran = e.target.value))} title="kolor na ekranie" />
+              </div>
+            );
+          })}
+        </section>
+
+        <section>
+          <h3>Rysowanie</h3>
+          <div className="narzedzia">
+            {NARZEDZIA.map((n) => (
+              <button key={n.id} className={narzedzie === n.id ? 'aktywny' : ''} onClick={() => setNarzedzie(n.id)} title={n.opis}>{n.nazwa}</button>
+            ))}
+          </div>
+          {narzedzie === 'strefa' && (
+            <label className="wiersz">Kolor strefy {wyborKoloru(kolorStrefy, setKolorStrefy)}</label>
+          )}
+          <p className="maly">{NARZEDZIA.find((n) => n.id === narzedzie)!.opis}. Wszystko przyciąga się do całych płytek.</p>
+          <label className="wiersz przelacznik"><input type="checkbox" checked={pokazSiatke} onChange={(e) => setPokazSiatke(e.target.checked)} /> Pokaż siatkę płytek</label>
+        </section>
+
+        <section>
+          <h3>Obrys</h3>
+          <p className="maly">Pierwszy prostokąt to główne boisko (z niego liczony jest tytuł). Kolejne dodają lub odejmują płytki.</p>
+          {projekt.obrys.map((o, i) => (
+            <div key={i} className={`element ${zazn?.rodzaj === 'obrys' && zazn.i === i ? 'wybrany' : ''}`} onClick={() => setZazn({ rodzaj: 'obrys', i })}>
+              <div className="naglowek">
+                <b>{o === glowny ? 'Główny prostokąt' : o.tryb === 'dodaj' ? 'Dodaj' : 'Odejmij'}</b>
+                <span className="maly">{o.w}×{o.h}</span>
+                {projekt.obrys.length > 1 && <button className="usun" title="Usuń" onClick={(e) => { e.stopPropagation(); zmien((p) => (p.obrys.splice(i, 1), p)); setZazn(null); }}>×</button>}
+              </div>
+              <PolaProstokata r={o} upd={(f: (r: OperacjaObrysu) => void) => zmien((p) => (f(p.obrys[i]), p))} />
+            </div>
+          ))}
+        </section>
+
+        <section>
+          <h3>Strefy kolorów</h3>
+          <p className="maly">Późniejsza strefa przykrywa wcześniejszą.</p>
+          {projekt.strefy.length === 0 && <p className="maly">Brak stref – całe boisko w kolorze tła.</p>}
+          {projekt.strefy.map((s, i) => (
+            <div key={i} className={`element ${zazn?.rodzaj === 'strefa' && zazn.i === i ? 'wybrany' : ''}`} onClick={() => setZazn({ rodzaj: 'strefa', i })}>
+              <div className="naglowek">
+                <input className="opis" placeholder="opis strefy" value={s.opis ?? ''} onChange={(e) => zmien((p) => ((p.strefy[i].opis = e.target.value), p))} />
+                <span className="maly">{s.w}×{s.h}</span>
+                <button title="Wyżej" disabled={i === 0} onClick={(e) => { e.stopPropagation(); zmien((p) => { [p.strefy[i - 1], p.strefy[i]] = [p.strefy[i], p.strefy[i - 1]]; return p; }); setZazn({ rodzaj: 'strefa', i: i - 1 }); }}>↑</button>
+                <button title="Niżej" disabled={i === projekt.strefy.length - 1} onClick={(e) => { e.stopPropagation(); zmien((p) => { [p.strefy[i + 1], p.strefy[i]] = [p.strefy[i], p.strefy[i + 1]]; return p; }); setZazn({ rodzaj: 'strefa', i: i + 1 }); }}>↓</button>
+                <button className="usun" title="Usuń" onClick={(e) => { e.stopPropagation(); zmien((p) => (p.strefy.splice(i, 1), p)); setZazn(null); }}>×</button>
+              </div>
+              {wyborKoloru(s.indeks, (v) => zmien((p) => ((p.strefy[i].indeks = v), p)))}
+              <PolaProstokata r={s} upd={(f: (r: Strefa) => void) => zmien((p) => (f(p.strefy[i]), p))} />
+            </div>
+          ))}
+        </section>
+      </aside>
+
+      <main>
+        {'siatka' in wynik && wynik.siatka ? (
+          <Rzut projekt={projekt} siatka={wynik.siatka} katalog={katalog} model={model} narzedzie={narzedzie}
+            pokazSiatke={pokazSiatke} zaznaczenie={zazn} onNarysuj={narysuj} />
+        ) : <div className="komunikat">{'blad' in wynik ? wynik.blad : ''}</div>}
+      </main>
+
+      <aside className="prawy">
+        {wym && glowny && (
+          <section>
+            <h3>Wymiary</h3>
+            <table className="tabela">
+              <tbody>
+                <tr><td>Główny prostokąt</td><td>{etykietaWymiaru(glowny.w, model)}<br />{etykietaWymiaru(glowny.h, model)}</td></tr>
+                <tr><td>Całość bez obrzeża</td><td>{formatCm(wym.bezObrzezaCm.x * 100)} × {formatCm(wym.bezObrzezaCm.y * 100)} cm</td></tr>
+                <tr><td>Całość z obrzeżem</td><td>{formatCm(wym.zObrzezemCm.x * 100)} × {formatCm(wym.zObrzezemCm.y * 100)} cm</td></tr>
+                <tr><td>Tytuł</td><td><b>{tytulProjektu(projekt.obrys, model)}</b></td></tr>
+              </tbody>
+            </table>
+          </section>
+        )}
+        {zest && (
+          <section>
+            <h3>Zestawienie materiałów</h3>
+            <table className="tabela zestawienie">
+              <thead><tr><th>Indeks</th><th>Nazwa</th><th className="l">Ilość</th></tr></thead>
+              <tbody>
+                {zest.pozycje.filter((p) => p.rodzaj === 'plytka').map((p) => (
+                  <tr key={p.indeks}><td>{p.indeks}</td><td><i className="kropka" style={{ background: p.ekran }} />{p.nazwa}</td><td className="l">{fmtSzt(p.ilosc)} {p.jednostka}</td></tr>
+                ))}
+                <tr className="razem"><td /><td>Płytki razem</td><td className="l">{fmtSzt(zest.plytkiRazem)} szt.</td></tr>
+                {zest.pozycje.filter((p) => p.rodzaj !== 'plytka').map((p) => (
+                  <tr key={p.indeks}><td>{p.indeks}</td><td>{p.nazwa}</td><td className="l">{fmtSzt(p.ilosc)} {p.jednostka}</td></tr>
+                ))}
+              </tbody>
+            </table>
+            <p className="maly">Ilości dokładnie z rysunku, bez zapasu. Obrzeży razem {fmtSzt(zest.ilosci.obrzeza)} szt.{zest.ilosci.narozaWklesle > 0 && `; ${zest.ilosci.narozaWklesle} naroża wklęsłe docinane na miejscu`}.</p>
+            {zest.ostrzezenia.map((o, i) => <p key={i} className="ostrzezenie">⚠ {o}</p>)}
+          </section>
+        )}
+        {katalog.ostrzezenia.length > 0 && (
+          <section>{katalog.ostrzezenia.map((o, i) => <p key={i} className="ostrzezenie">⚠ {o}</p>)}</section>
+        )}
+      </aside>
+    </div>
+  );
+}
