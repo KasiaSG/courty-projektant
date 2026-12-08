@@ -12,7 +12,7 @@
   color: var(--tekst);
   background: var(--tlo);
 }
-* { box-sizing: border-box; }
+* { box-sizing: border-box; min-width: 0; }
 body { margin: 0; }
 button, select, input, .przycisk {
   font: inherit; color: inherit; border: 1px solid var(--linia); background: #fff;
@@ -39,7 +39,7 @@ header {
 .akcje { display: flex; gap: 6px; align-items: center; }
 .sep { width: 1px; height: 22px; background: var(--linia); margin: 0 4px; }
 
-aside { overflow-y: auto; background: var(--panel); padding: 4px 14px 20px; }
+aside { overflow-y: auto; overflow-x: hidden; background: var(--panel); padding: 4px 14px 20px; }
 aside.lewy { grid-area: lewy; border-right: 1px solid var(--linia); }
 aside.prawy { grid-area: prawy; border-left: 1px solid var(--linia); }
 section { padding: 10px 0 12px; border-bottom: 1px solid var(--linia); }
@@ -95,3 +95,15 @@ main { grid-area: rzut; position: relative; overflow: hidden; background: #e9ebe
 .razem td:first-child { color: inherit; }
 .ostrzezenie { color: var(--ostrz); font-size: 12px; margin: 4px 0; }
 .komunikat { padding: 40px; color: var(--szary); }
+
+.zakladki { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; margin: 10px 0 2px; padding: 3px; background: var(--tlo); border-radius: 8px; }
+.zakladki button { border: 0; background: transparent; padding: 6px; }
+.zakladki .aktywny { background: #fff; box-shadow: 0 1px 2px rgba(0,0,0,.12); font-weight: 600; color: var(--akcent); }
+.dodajBoisko { display: grid; grid-template-columns: 1fr auto; gap: 6px; }
+.przyciski { display: inline-flex; gap: 3px; }
+.przyciski button { padding: 2px 7px; }
+.przyciski .aktywny { background: var(--akcent-jasny); border-color: var(--akcent); color: var(--akcent); }
+.pola.dwa { grid-template-columns: repeat(2, auto 1fr); }
+.legenda { display: grid; grid-template-columns: 22px auto 1fr; gap: 8px; align-items: center; padding: 4px 0; }
+.legenda i { height: 5px; border: 1px solid rgba(0,0,0,.35); border-radius: 1px; }
+.legenda span { color: var(--szary); font-size: 12px; }

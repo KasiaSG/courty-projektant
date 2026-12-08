@@ -22,6 +22,26 @@ export interface Strefa extends ProstokatPlytek {
   opis?: string; // np. „pole gry”, „pole trzech sekund”
 }
 
+/** Boisko (szablon linii jednego sportu) położone na nawierzchni. */
+export interface Boisko {
+  sport: import('../sporty/szablony').SportId;
+  /** Środek boiska w pół-płytkach (parzyste = łączenie płytek, nieparzyste = środek płytki). */
+  x2: number;
+  y2: number;
+  /** Obrót w stopniach; 0 = długość boiska wzdłuż osi x rysunku. */
+  obrot: 0 | 90 | 180 | 270;
+  farba: string; // id farby z konfiguracji albo z farbyWlasne
+  dlugosc?: number; // cm, gdy boisko zmniejszone
+  szerokosc?: number;
+  ukryte?: boolean;
+}
+
+export interface FarbaWlasna {
+  id: string;
+  nazwa: string;
+  ekran: string;
+}
+
 export interface Projekt {
   modelId: string;
   kolorTla: string; // indeks koloru płytek poza strefami
@@ -29,4 +49,6 @@ export interface Projekt {
   strefy: Strefa[];
   /** Dla indeksów „na zamówienie”: kolor wpisany przez projektanta. */
   koloryWlasne?: Record<string, { kolor: string; ral: string | null; ekran: string }>;
+  boiska?: Boisko[];
+  farbyWlasne?: FarbaWlasna[];
 }

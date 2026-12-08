@@ -1,0 +1,52 @@
+import { describe, expect, it } from 'vitest';
+import { SPORTY, szablon, przyciagnij, type Linia } from '../src/sporty/szablony';
+
+const BOK = 25.62;
+const naPolPlytce = (v: number) => Math.abs(Math.round((v / BOK) * 2) - (v / BOK) * 2) < 1e-9;
+
+describe('przyciąganie do siatki', () => {
+  it('przesuwa najwyżej o ćwierć płytki (6,4 cm)', () => {
+    const s = przyciagnij(BOK);
+    for (let v = 0; v < 3000; v += 0.7) expect(Math.abs(s(v) - v)).toBeLessThanOrEqual(BOK / 4 + 1e-9);
+  });
+  it('jest symetryczne względem osi', () => {
+    const s = przyciagnij(BOK);
+    for (const v of [12.3, 657.5, 1402.5, 897.5]) expect(s(-v)).toBeCloseTo(-s(v), 9);
+  });
+});
+
+describe.each(SPORTY.map((s) => s.id))('szablon %s', (sport) => {
+  const t = szablon(sport, BOK);
+  const odcinki = t.linie.filter((l): l is Extract<Linia, { typ: 'odcinek' }> => l.typ === 'odcinek');
+  it('linie proste leżą na łączeniu albo środku płytki (poza krótkimi znacznikami)', () => {
+    for (const o of odcinki) {
+      const pozioma = Math.abs(o.a[1] - o.b[1]) < 1e-9;
+      const pion = Math.abs(o.a[0] - o.b[0]) < 1e-9;
+      expect(pozioma || pion).toBe(true);
+      const dl = Math.hypot(o.a[0] - o.b[0], o.a[1] - o.b[1]);
+      if (dl < 150) continue; // znaczniki 10–100 cm leżą prostopadle do linii, na którą wskazują
+      expect(naPolPlytce(pozioma ? o.a[1] : o.a[0])).toBe(true);
+    }
+  });
+  it('jest symetryczny względem osi poprzecznej', () => {
+    const klucz = (o: { a: number[]; b: number[] }) => [o.a, o.b].map((p) => p.map((v) => Math.abs(v).toFixed(3)).join(',')).sort().join('|');
+    const zbior = new Set(odcinki.map(klucz));
+    for (const o of odcinki) expect(zbior.has(klucz({ a: [-o.a[0], o.a[1]], b: [-o.b[0], o.b[1]] }))).toBe(true);
+  });
+});
+
+describe('koszykówka', () => {
+  const t = szablon('koszykowka', BOK);
+  it('łuk za 3 punkty łączy się z prostymi odcinkami', () => {
+    const luk = t.linie.find((l) => l.typ === 'luk' && Math.abs(l.r - 672.5) < 1e-6)!;
+    if (luk.typ !== 'luk') throw new Error();
+    const a = (luk.od * Math.PI) / 180;
+    const koniec = [luk.c[0] + luk.r * Math.cos(a), luk.c[1] + luk.r * Math.sin(a)];
+    const prosta = t.linie.find((l) => l.typ === 'odcinek' && Math.abs(l.b[0] - koniec[0]) < 1e-6 && Math.abs(l.b[1] - koniec[1]) < 1e-6);
+    expect(prosta).toBeDefined();
+  });
+  it('linie boczne i końcowe blisko przepisów', () => {
+    const X = Math.max(...t.linie.flatMap((l) => (l.typ === 'odcinek' ? [l.a[0], l.b[0]] : [])));
+    expect(Math.abs(X - 1402.5)).toBeLessThanOrEqual(BOK / 4);
+  });
+});

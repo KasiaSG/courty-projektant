@@ -3,6 +3,8 @@ import { useMemo, useRef, useState } from 'react';
 import type { Katalog, ModelPlytki } from '../catalog/katalog';
 import type { Siatka } from '../calc/siatka';
 import type { ProstokatPlytek, Projekt } from '../model/projekt';
+import type { BoiskoNaRysunku } from '../sporty/geometria';
+import { SZEROKOSC_LINII, type Pkt } from '../sporty/szablony';
 
 export type Narzedzie = 'wybierz' | 'dodaj' | 'odejmij' | 'strefa';
 
@@ -14,13 +16,14 @@ interface Props {
   narzedzie: Narzedzie;
   pokazSiatke: boolean;
   spacja: boolean; // przytrzymana spacja = przesuwanie widoku (jak w Photoshopie)
-  zaznaczenie: { rodzaj: 'obrys' | 'strefa'; i: number } | null;
+  zaznaczenie: { rodzaj: 'obrys' | 'strefa' | 'boisko'; i: number } | null;
+  boiska: { geo: BoiskoNaRysunku; kolor: string }[];
   onNarysuj: (r: ProstokatPlytek) => void;
 }
 
 const GRAFIT = '#4A5052';
 
-export function Rzut({ projekt, siatka: s, katalog, model, narzedzie, pokazSiatke, spacja, zaznaczenie, onNarysuj }: Props) {
+export function Rzut({ projekt, siatka: s, katalog, model, narzedzie, pokazSiatke, spacja, zaznaczenie, boiska, onNarysuj }: Props) {
   const svg = useRef<SVGSVGElement>(null);
   const [start, setStart] = useState<{ x: number; y: number } | null>(null);
   const [kursor, setKursor] = useState<{ x: number; y: number } | null>(null);
@@ -88,9 +91,12 @@ export function Rzut({ projekt, siatka: s, katalog, model, narzedzie, pokazSiatk
   const rysuje = narzedzie !== 'wybierz' && !spacja;
   const podglad = start && kursor ? prostokat(start, kursor) : null;
 
-  const zazn: ProstokatPlytek | null = zaznaczenie
+  const zazn: ProstokatPlytek | null = zaznaczenie && zaznaczenie.rodzaj !== 'boisko'
     ? (zaznaczenie.rodzaj === 'obrys' ? projekt.obrys[zaznaczenie.i] : projekt.strefy[zaznaczenie.i]) ?? null
     : null;
+  const zaznBoisko = zaznaczenie?.rodzaj === 'boisko' ? boiska[zaznaczenie.i]?.geo.granica : undefined;
+  const lw = SZEROKOSC_LINII / model.bokPlytkiCm; // szerokość linii w płytkach
+  const pts = (p: Pkt[]) => p.map(([x, y]) => `${x},${y}`).join(' ');
 
   return (
     <>
@@ -124,6 +130,9 @@ export function Rzut({ projekt, siatka: s, katalog, model, narzedzie, pokazSiatk
         <pattern id="siatka" x={0} y={0} width={1} height={1} patternUnits="userSpaceOnUse">
           <path d="M 1 0 L 0 0 0 1" fill="none" stroke="rgba(0,0,0,.35)" strokeWidth={0.04} />
         </pattern>
+        <pattern id="kreski" width={0.6} height={0.6} patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+          <line x1={0} y1={0} x2={0} y2={0.6} stroke="#222" strokeWidth={0.12} />
+        </pattern>
         <clipPath id="obrysClip">
           {odcinki.map((o, i) => <rect key={i} x={o.x} y={o.y} width={o.w} height={1} />)}
         </clipPath>
@@ -137,6 +146,30 @@ export function Rzut({ projekt, siatka: s, katalog, model, narzedzie, pokazSiatk
       </g>
       {pokazSiatke && (
         <rect x={s.x0} y={s.y0} width={s.w} height={s.h} fill="url(#siatka)" clipPath="url(#obrysClip)" pointerEvents="none" />
+      )}
+      <g pointerEvents="none" strokeLinecap="butt" strokeLinejoin="miter" fill="none">
+        {boiska.map((b, i) => (
+          <g key={i}>
+            {b.geo.linie.map((l, j) => {
+              const P = l.zamknieta ? 'polygon' : 'polyline';
+              return <P key={j} points={pts(l.punkty)} stroke={b.kolor} strokeWidth={lw}
+                strokeDasharray={l.przerywana ? `${15 / model.bokPlytkiCm} ${15 / model.bokPlytkiCm}` : undefined} />;
+            })}
+            {b.geo.sprzet.map((s, j) => {
+              if (s.typ === 'tablica') return <polyline key={j} points={pts(s.punkty)} stroke="#1b1f1e" strokeWidth={8 / model.bokPlytkiCm} />;
+              if (s.typ === 'obrecz') return <polygon key={j} points={pts(s.punkty)} stroke="#e0661b" strokeWidth={4 / model.bokPlytkiCm} />;
+              if (s.typ === 'siatka') return <polyline key={j} points={pts(s.punkty)} stroke="#1b1f1e" strokeWidth={3 / model.bokPlytkiCm} strokeDasharray={`${10 / model.bokPlytkiCm} ${8 / model.bokPlytkiCm}`} />;
+              if (s.typ === 'slupek') return <polygon key={j} points={pts(s.punkty)} fill="#1b1f1e" />;
+              return <polygon key={j} points={pts(s.punkty)} fill="url(#kreski)" stroke="#1b1f1e" strokeWidth={3 / model.bokPlytkiCm} />;
+            })}
+          </g>
+        ))}
+      </g>
+      {zaznBoisko && (
+        <g pointerEvents="none">
+          <polygon points={pts(zaznBoisko)} className="zaznaczenieTlo" />
+          <polygon points={pts(zaznBoisko)} className="zaznaczenie" vectorEffect="non-scaling-stroke" />
+        </g>
       )}
       {zazn && (
         <g pointerEvents="none">

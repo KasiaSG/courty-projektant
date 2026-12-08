@@ -3,12 +3,15 @@ import { kolorySerii, type Katalog } from '../catalog/katalog';
 import { zbudujSiatke } from '../calc/siatka';
 import { zestawienie as policzZestawienie } from '../calc/zestawienie';
 import { formatCm, tytulProjektu, wymiaryCalkowite, etykietaWymiaru } from '../calc/wymiary';
-import type { OperacjaObrysu, Projekt, ProstokatPlytek, Strefa } from '../model/projekt';
+import type { Boisko, OperacjaObrysu, Projekt, ProstokatPlytek, Strefa } from '../model/projekt';
+import { boiskoNaRysunku } from '../sporty/geometria';
+import { SPORTY, opisSportu, type SportId } from '../sporty/szablony';
 import { nowyProjekt, wzorWarszawa } from '../wzory';
 import { ladujKatalog } from './ladujKatalog';
 import { Rzut, type Narzedzie } from './Rzut';
 
-type Zazn = { rodzaj: 'obrys' | 'strefa'; i: number } | null;
+type Zazn = { rodzaj: 'obrys' | 'strefa' | 'boisko'; i: number } | null;
+type Zakladka = 'nawierzchnia' | 'boiska';
 
 const NARZEDZIA: { id: Narzedzie; nazwa: string; opis: string }[] = [
   { id: 'wybierz', nazwa: 'Przesuwanie', opis: 'Przeciągnij, żeby przesunąć widok; kółko myszy powiększa' },
@@ -46,6 +49,8 @@ export function App() {
   const [zazn, setZazn] = useState<Zazn>(null);
   const [komunikat, setKomunikat] = useState<string | null>(null);
   const [spacja, setSpacja] = useState(false);
+  const [zakladka, setZakladka] = useState<Zakladka>('nawierzchnia');
+  const [nowySport, setNowySport] = useState<SportId>('koszykowka');
 
   // Przytrzymanie spacji włącza przesuwanie widoku (jak w Photoshopie).
   useEffect(() => {
@@ -70,7 +75,16 @@ export function App() {
 
   useEffect(() => {
     const h = (e: KeyboardEvent) => {
-      if (!(e.ctrlKey || e.metaKey) || (e.target as HTMLElement).tagName === 'INPUT') return;
+      const pole = ['INPUT', 'SELECT', 'TEXTAREA'].includes((e.target as HTMLElement).tagName);
+      // Strzałki przesuwają zaznaczone boisko o pół płytki (z Shift o 5 płytek).
+      if (!pole && zazn?.rodzaj === 'boisko' && e.key.startsWith('Arrow')) {
+        e.preventDefault();
+        const k = e.shiftKey ? 10 : 1;
+        const [dx, dy] = { ArrowLeft: [-k, 0], ArrowRight: [k, 0], ArrowUp: [0, -k], ArrowDown: [0, k] }[e.key] ?? [0, 0];
+        zmien((p) => { const b = p.boiska![zazn.i]; b.x2 += dx; b.y2 += dy; return p; });
+        return;
+      }
+      if (!(e.ctrlKey || e.metaKey) || pole) return;
       if (e.key === 'z') { e.preventDefault(); e.shiftKey ? ponow() : cofnij(); }
       if (e.key === 'y') { e.preventDefault(); ponow(); }
     };
@@ -115,6 +129,29 @@ export function App() {
     p.obrys.forEach((o) => { if (o.indeks) o.indeks = zamien(o.indeks); });
     return p;
   });
+
+  const dodajBoisko = () => {
+    // Cel: zaznaczona strefa / pole obrysu, inaczej główny prostokąt. Środek prostokąta w pół-płytkach
+    // = 2x + w: parzysta liczba płytek daje oś na łączeniu, nieparzysta na środku płytki.
+    const cel: ProstokatPlytek | undefined =
+      (zazn?.rodzaj === 'strefa' && projekt.strefy[zazn.i]) || (zazn?.rodzaj === 'obrys' && projekt.obrys[zazn.i]) || glowny;
+    const r = cel ?? { x: 0, y: 0, w: 10, h: 10 };
+    const uzyte = new Set(boiska.map((b) => b.farba));
+    const b: Boisko = {
+      sport: nowySport, x2: 2 * r.x + r.w, y2: 2 * r.y + r.h,
+      obrot: nowySport === 'kosz' ? 0 : r.h > r.w ? 90 : 0,
+      farba: (farby.find((f) => !uzyte.has(f.id)) ?? farby[0]).id,
+    };
+    if (nowySport === 'kosz') b.x2 = 2 * (r.x + r.w);
+    zmien((p) => { (p.boiska ??= []).push(b); return p; });
+    setZazn({ rodzaj: 'boisko', i: boiska.length });
+  };
+  const zmienBoisko = (i: number, f: (b: Boisko) => void) => zmien((p) => { f(p.boiska![i]); return p; });
+  // Kolor niestandardowy na życzenie klienta: dopisywany do projektu, nazwę i kolor ekranowy zmienia się w karcie boiska.
+  const dodajFarbe = (i: number) => {
+    const id = `wlasna-${Date.now()}`;
+    zmien((p) => { (p.farbyWlasne ??= []).push({ id, nazwa: 'niestandardowy', ekran: '#3a7bd5' }); p.boiska![i].farba = id; return p; });
+  };
 
   const zapisz = async () => {
     // Plik projektu to JSON. Na opublikowanej stronie zapis idzie przez platformę (downloads),
@@ -166,6 +203,10 @@ export function App() {
     </span>
   );
 
+  const farby = [...katalog.farby, ...(projekt.farbyWlasne ?? [])];
+  const farba = (id: string) => farby.find((f) => f.id === id) ?? { id, nazwa: id, ekran: '#ffffff' };
+  const boiska = projekt.boiska ?? [];
+  const boiskaGeo = boiska.map((b) => (b.ukryte ? null : { geo: boiskoNaRysunku(b, model.bokPlytkiCm), kolor: farba(b.farba).ekran }));
   const zest = 'zest' in wynik ? wynik.zest : null;
   const wym = 'wym' in wynik ? wynik.wym : null;
   const glowny = projekt.obrys.find((o) => o.tryb === 'dodaj');
@@ -190,6 +231,79 @@ export function App() {
       </header>
 
       <aside className="lewy">
+        <div className="zakladki">
+          <button className={zakladka === 'nawierzchnia' ? 'aktywny' : ''} onClick={() => setZakladka('nawierzchnia')}>Nawierzchnia</button>
+          <button className={zakladka === 'boiska' ? 'aktywny' : ''} onClick={() => setZakladka('boiska')}>Boiska i linie{boiska.length ? ` (${boiska.length})` : ''}</button>
+        </div>
+        {zakladka === 'boiska' && (
+          <>
+            <section>
+              <h3>Dodaj boisko</h3>
+              <div className="dodajBoisko">
+                <select value={nowySport} onChange={(e) => setNowySport(e.target.value as SportId)}>
+                  {SPORTY.map((sp) => <option key={sp.id} value={sp.id}>{sp.nazwa}</option>)}
+                </select>
+                <button className="glowny" onClick={dodajBoisko}>Dodaj</button>
+              </div>
+              <p className="maly">Boisko staje na środku zaznaczonego pola (np. pola gry z sekcji „Kolory płytek”), a gdy nic nie jest zaznaczone, na środku głównego prostokąta. Linie są dopasowane do siatki: każda leży na łączeniu albo na środku płytki. Zaznaczone boisko przesuwasz strzałkami o pół płytki (z Shift o 5 płytek).</p>
+              <p className="maly">{opisSportu(nowySport).przepisy}.</p>
+            </section>
+            <section>
+              <h3>Boiska na nawierzchni</h3>
+              {boiska.length === 0 && <p className="maly">Brak boisk. Wybierz sport i kliknij „Dodaj”.</p>}
+              {boiska.map((b, i) => {
+                const op = opisSportu(b.sport);
+                const wlasna = projekt.farbyWlasne?.find((f) => f.id === b.farba);
+                return (
+                  <div key={i} className={`element ${zazn?.rodzaj === 'boisko' && zazn.i === i ? 'wybrany' : ''}`} onClick={() => setZazn({ rodzaj: 'boisko', i })} onFocus={() => setZazn({ rodzaj: 'boisko', i })}>
+                    <div className="naglowek">
+                      <b>{op.nazwa}</b>
+                      <label className="maly" title="Ukryj na rysunku"><input type="checkbox" checked={!b.ukryte} onChange={(e) => zmienBoisko(i, (q) => (q.ukryte = !e.target.checked))} /> widoczne</label>
+                      <button className="usun" title="Usuń" onClick={(e) => { e.stopPropagation(); zmien((p) => (p.boiska!.splice(i, 1), p)); setZazn(null); }}>×</button>
+                    </div>
+                    <label className="wiersz">Farba linii
+                      <span className="wyborKoloru">
+                        <i style={{ background: farba(b.farba).ekran }} />
+                        <select value={b.farba} onChange={(e) => (e.target.value === '+' ? dodajFarbe(i) : zmienBoisko(i, (q) => (q.farba = e.target.value)))}>
+                          {farby.map((f) => <option key={f.id} value={f.id}>{f.nazwa}</option>)}
+                          <option value="+">+ kolor niestandardowy…</option>
+                        </select>
+                      </span>
+                    </label>
+                    {wlasna && (
+                      <div className="naZamowienie">
+                        <input value={wlasna.nazwa} placeholder="nazwa koloru" onChange={(e) => zmien((p) => { p.farbyWlasne!.find((f) => f.id === wlasna.id)!.nazwa = e.target.value; return p; })} />
+                        <span />
+                        <input type="color" value={wlasna.ekran} title="kolor na ekranie" onChange={(e) => zmien((p) => { p.farbyWlasne!.find((f) => f.id === wlasna.id)!.ekran = e.target.value; return p; })} />
+                      </div>
+                    )}
+                    <div className="wiersz">Obrót
+                      <span className="przyciski">
+                        {([0, 90, 180, 270] as const).map((o) => (
+                          <button key={o} className={b.obrot === o ? 'aktywny' : ''} onClick={() => zmienBoisko(i, (q) => (q.obrot = o))}>{o}°</button>
+                        ))}
+                      </span>
+                    </div>
+                    <span className="pola dwa">
+                      środek x<input type="number" step={0.5} value={b.x2 / 2} onChange={(e) => e.target.value !== '' && zmienBoisko(i, (q) => (q.x2 = Math.round(Number(e.target.value) * 2)))} />
+                      y<input type="number" step={0.5} value={b.y2 / 2} onChange={(e) => e.target.value !== '' && zmienBoisko(i, (q) => (q.y2 = Math.round(Number(e.target.value) * 2)))} />
+                    </span>
+                    {glowny && <button onClick={() => zmienBoisko(i, (q) => { q.x2 = 2 * glowny.x + glowny.w; q.y2 = 2 * glowny.y + glowny.h; })}>Na środek głównego prostokąta</button>}
+                    <p className="maly">Środek {b.x2 % 2 === 0 ? 'na łączeniu płytek' : 'na środku płytki'} (x), {b.y2 % 2 === 0 ? 'na łączeniu płytek' : 'na środku płytki'} (y).</p>
+                    {op.zmiennyWymiar && (
+                      <span className="pola dwa">
+                        dł. [cm]<input type="number" step={1} placeholder={String(op.dlugosc)} value={b.dlugosc ?? ''} onChange={(e) => zmienBoisko(i, (q) => (q.dlugosc = e.target.value === '' ? undefined : Number(e.target.value)))} />
+                        szer. [cm]<input type="number" step={1} placeholder={String(op.szerokosc)} value={b.szerokosc ?? ''} onChange={(e) => zmienBoisko(i, (q) => (q.szerokosc = e.target.value === '' ? undefined : Number(e.target.value)))} />
+                      </span>
+                    )}
+                    {op.zmiennyWymiar && (b.dlugosc || b.szerokosc) && <p className="maly">Zmniejszone boisko: na razie skracane są tylko linie zewnętrzne, pole pod koszem i łuki zostają wg przepisów (czekamy na zasadę zmniejszania).</p>}
+                  </div>
+                );
+              })}
+            </section>
+          </>
+        )}
+        {zakladka === 'nawierzchnia' && (<>
         <section>
           <h3>Płytki</h3>
           <label className="wiersz">Model
@@ -268,16 +382,31 @@ export function App() {
             </div>
           ))}
         </section>
+        </>)}
       </aside>
 
       <main>
         {'siatka' in wynik && wynik.siatka ? (
           <Rzut projekt={projekt} siatka={wynik.siatka} katalog={katalog} model={model} narzedzie={narzedzie}
-            pokazSiatke={pokazSiatke} spacja={spacja} zaznaczenie={zazn} onNarysuj={narysuj} />
+            pokazSiatke={pokazSiatke} spacja={spacja} zaznaczenie={zazn && zazn.rodzaj === 'boisko' ? { rodzaj: 'boisko', i: boiskaGeo.slice(0, zazn.i).filter(Boolean).length } : zazn}
+            boiska={boiskaGeo.filter((b): b is NonNullable<typeof b> => !!b)} onNarysuj={narysuj} />
         ) : <div className="komunikat">{'blad' in wynik ? wynik.blad : ''}</div>}
       </main>
 
       <aside className="prawy">
+        {boiska.length > 0 && (
+          <section>
+            <h3>Legenda linii</h3>
+            {[...new Set(boiska.map((b) => b.farba))].map((f) => (
+              <div key={f} className="legenda">
+                <i style={{ background: farba(f).ekran }} />
+                <b>{farba(f).nazwa}</b>
+                <span>{[...new Set(boiska.filter((b) => b.farba === f).map((b) => opisSportu(b.sport).nazwa.split(' – ')[0]))].join(', ')}</span>
+              </div>
+            ))}
+            <p className="maly">Linie 5 cm, malowane po ułożeniu płytek.</p>
+          </section>
+        )}
         {wym && glowny && (
           <section>
             <h3>Wymiary</h3>
