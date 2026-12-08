@@ -15,7 +15,7 @@ export const SZEROKOSC_LINII = 5; // cm
 export type Pkt = [number, number];
 
 export type Linia =
-  | { typ: 'odcinek'; a: Pkt; b: Pkt; przerywana?: boolean }
+  | { typ: 'odcinek'; a: Pkt; b: Pkt; przerywana?: boolean; koncowaKosza?: boolean }
   | { typ: 'luk'; c: Pkt; r: number; od: number; do: number; przerywana?: boolean } // kąty w stopniach
   | { typ: 'okrag'; c: Pkt; r: number }
   | { typ: 'pole'; x1: number; x2: number; y1: number; y2: number }; // zamalowany prostokąt (np. strefa neutralna)
@@ -27,7 +27,7 @@ export type Sprzet =
   | { typ: 'slupek'; c: Pkt; bok: number }
   | { typ: 'siatka'; a: Pkt; b: Pkt };
 
-export type SportId = 'koszykowka' | 'kosz' | 'siatkowka' | 'reczna' | 'tenis' | 'badminton' | 'pickleball';
+export type SportId = 'koszykowka' | 'kosz' | 'kosz3x3' | 'siatkowka' | 'reczna' | 'tenis' | 'badminton' | 'pickleball';
 
 export interface Szablon {
   linie: Linia[];
@@ -49,7 +49,8 @@ export interface OpisSportu {
 
 export const SPORTY: OpisSportu[] = [
   { id: 'koszykowka', nazwa: 'Koszykówka – pełne boisko', dlugosc: 2800, szerokosc: 1500, zmiennyWymiar: true, przepisy: 'FIBA: 28 × 15 m mierzone do wewnętrznej krawędzi linii ograniczających, łuk 6,75 m, pole 4,90 × 5,80 m' },
-  { id: 'kosz', nazwa: 'Kosz – strefa pod koszem (dodatkowy kosz)', dlugosc: 0, szerokosc: 1500, zmiennyWymiar: true, przepisy: 'FIBA: pole 4,90 × 5,80 m, łuk 6,75 m. Szerokość = długość linii końcowej (proste łuku 0,90 m od jej końców); długość = linie boczne od linii końcowej, 0 = bez linii bocznych' },
+  { id: 'kosz', nazwa: 'Kosz – strefa pod koszem (dodatkowy kosz)', dlugosc: 0, szerokosc: 1500, zmiennyWymiar: true, przepisy: 'FIBA: pole 4,90 × 5,80 m, łuk 6,75 m. Linia końcowa nie jest malowana, gdy pokrywa się z linią innego boiska. Szerokość = długość linii końcowej (proste łuku 0,90 m od jej końców); boczne = linie boczne od linii końcowej, 0 = bez linii bocznych' },
+  { id: 'kosz3x3', nazwa: 'Koszykówka 3x3 (jeden kosz)', dlugosc: 1100, szerokosc: 1500, zmiennyWymiar: true, przepisy: 'FIBA 3x3: 15 × 11 m, pole 4,90 × 5,80 m, łuk 6,75 m; linia końcowa malowana' },
   { id: 'siatkowka', nazwa: 'Siatkówka', dlugosc: 1800, szerokosc: 900, zmiennyWymiar: true, przepisy: 'FIVB: 18 × 9 m z liniami, linie ataku 3 m od osi linii środkowej' },
   { id: 'reczna', nazwa: 'Piłka ręczna', dlugosc: 4000, szerokosc: 2000, zmiennyWymiar: true, przepisy: 'IHF: 40 × 20 m, pole bramkowe 6 m, linia rzutów wolnych 9 m (przerywana), linia 7 m, linia 4 m' },
   { id: 'tenis', nazwa: 'Tenis', dlugosc: 2377, szerokosc: 1097, zmiennyWymiar: true, przepisy: 'ITF: 23,77 × 10,97 m (deblowy), 8,23 m (singlowy), linie serwisowe 6,40 m od siatki' },
@@ -59,6 +60,9 @@ export const SPORTY: OpisSportu[] = [
 
 /** Domyślna odległość słupków od zewnętrznej krawędzi linii bocznej (cm); tuleje montuje firma wg projektu. */
 export const SLUPKI: Partial<Record<SportId, number>> = { siatkowka: 100, tenis: 91.4, badminton: 0, pickleball: 30.5 };
+
+/** Sporty z jednym koszem (strefa pod koszem, 3x3): układ zaczyna się od linii końcowej. */
+export const jedenKosz = (id: SportId) => id === 'kosz' || id === 'kosz3x3';
 
 export const opisSportu = (id: SportId) => SPORTY.find((s) => s.id === id)!;
 
@@ -152,17 +156,19 @@ export function szablon(sport: SportId, bokCm: number, dlugosc?: number, szeroko
       polowa(k.linie, k.sprzet);
       return { linie, sprzet, granica: { x1: -X - W, x2: X + W, y1: -Y - W, y2: Y + W } };
     }
-    case 'kosz': {
+    case 'kosz':
+    case 'kosz3x3': {
       // Dodatkowy kosz: strefa pod koszem bez linii bocznych. Linia końcowa umowna (pod tablicą),
       // środek układu = wewnętrzna krawędź linii końcowej (pod tablicą).
       // Kosz jest po stronie +x, łuk w stronę −x.
       const E = s(W); // oś linii końcowej
       const Y = s(S / 2 + W); // końce linii końcowej = osie linii bocznych
       const k = strefaKosza(E, E - W, s(Y - W - 90 - W), s);
-      linie.push({ typ: 'odcinek', a: [E, -Y], b: [E, Y] });
+      linie.push({ typ: 'odcinek', a: [E, -Y], b: [E, Y], koncowaKosza: true });
       if (L > 0) {
         const D = s(E - W - L - W); // linie boczne długości L od wewn. krawędzi linii końcowej
         linie.push({ typ: 'odcinek', a: [E, -Y], b: [D, -Y] }, { typ: 'odcinek', a: [E, Y], b: [D, Y] });
+        if (sport === 'kosz3x3') linie.push({ typ: 'odcinek', a: [D, -Y], b: [D, Y] }); // 3x3: boisko zamknięte
       }
       linie.push(...k.linie);
       sprzet.push(...k.sprzet);

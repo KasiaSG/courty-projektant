@@ -79,3 +79,23 @@ describe('linie na granicy kolorów', () => {
     for (const l of pion) expect([l.punkty[0][1], l.punkty[1][1]].map((v) => Math.round(v * 1e6) / 1e6).sort((a, c) => a - c)).toEqual([8, 42]);
   });
 });
+
+import { usunZbedneLinieKoncowe } from '../src/sporty/geometria';
+
+describe('linia końcowa dodatkowego kosza', () => {
+  const BOK2 = 25.62;
+  // pełne boisko wzdłuż osi x; dodatkowy kosz obrócony tak, że jego linia końcowa leży na linii bocznej boiska
+  const pelne = boiskoNaRysunku({ sport: 'koszykowka', x2: 0, y2: 0, obrot: 0, farba: 'bialy' }, BOK2);
+  const yBoczna = Math.max(...pelne.linie.filter((l) => l.punkty.length === 2 && Math.abs(l.punkty[0][1] - l.punkty[1][1]) < 1e-9).map((l) => l.punkty[0][1]));
+  const kosz = boiskoNaRysunku({ sport: 'kosz', x2: 0, y2: Math.round(yBoczna * 2), obrot: 270, farba: 'zolty' }, BOK2);
+  it('nie jest malowana, gdy pokrywa się z linią innego boiska', () => {
+    const [, k] = usunZbedneLinieKoncowe([pelne, kosz]);
+    expect(kosz.linie.some((l) => l.koncowaKosza)).toBe(true);
+    expect(k!.linie.some((l) => l.koncowaKosza)).toBe(false);
+  });
+  it('jest malowana, gdy kosz jest jedynym boiskiem (3x3)', () => {
+    const k3 = boiskoNaRysunku({ sport: 'kosz3x3', x2: 0, y2: 0, obrot: 0, farba: 'bialy' }, BOK2);
+    const [k] = usunZbedneLinieKoncowe([k3]);
+    expect(k!.linie.some((l) => l.koncowaKosza)).toBe(true);
+  });
+});

@@ -8,6 +8,7 @@ export interface Lamana {
   zamknieta?: boolean;
   przerywana?: boolean;
   wypelniona?: boolean;
+  koncowaKosza?: boolean;
 }
 
 export interface BoiskoNaRysunku {
@@ -108,7 +109,7 @@ export function boiskoNaRysunku(b: Boisko, bokCm: number, siatka?: Siatka): Bois
   const t = siatka ? dopasujDoKolorow(t0, b, bokCm, siatka) : t0;
   const T = transformacja(b, bokCm);
   const linie: Lamana[] = t.linie.map((l) => {
-    if (l.typ === 'odcinek') return { punkty: [T(l.a), T(l.b)], przerywana: l.przerywana };
+    if (l.typ === 'odcinek') return { punkty: [T(l.a), T(l.b)], przerywana: l.przerywana, koncowaKosza: l.koncowaKosza };
     if (l.typ === 'okrag') return { punkty: punktyLuku(l.c, l.r, 0, 360).map(T), zamknieta: true };
     if (l.typ === 'pole') return { punkty: ([[l.x1, l.y1], [l.x2, l.y1], [l.x2, l.y2], [l.x1, l.y2]] as Pkt[]).map(T), zamknieta: true, wypelniona: true };
     return { punkty: punktyLuku(l.c, l.r, l.od, l.do).map(T), przerywana: l.przerywana };
@@ -124,4 +125,30 @@ export function boiskoNaRysunku(b: Boisko, bokCm: number, siatka?: Siatka): Bois
   });
   const g = t.granica;
   return { linie, sprzet, granica: prost(g.x1, g.y1, g.x2, g.y2).map(T) };
+}
+
+/** Czy dwa odcinki leżą na tej samej prostej osi rysunku i zachodzą na siebie. */
+function pokrywaSie(a: Pkt[], b: Pkt[]): boolean {
+  const e = 0.05; // ok. 1,3 cm
+  for (const os of [0, 1]) {
+    const inna = 1 - os;
+    if (Math.abs(a[0][os] - a[1][os]) > e || Math.abs(b[0][os] - b[1][os]) > e || Math.abs(a[0][os] - b[0][os]) > e) continue;
+    const [a1, a2] = [a[0][inna], a[1][inna]].sort((x, y) => x - y);
+    const [b1, b2] = [b[0][inna], b[1][inna]].sort((x, y) => x - y);
+    if (Math.min(a2, b2) - Math.max(a1, b1) > e) return true;
+  }
+  return false;
+}
+
+/**
+ * Linia końcowa dodatkowego kosza nie jest malowana, gdy pokrywa się z linią innego boiska
+ * (ustalenie 8.12.2026). Przy jednym boisku na nawierzchni (np. 3x3) zostaje.
+ */
+export function usunZbedneLinieKoncowe(boiska: (BoiskoNaRysunku | null)[]): (BoiskoNaRysunku | null)[] {
+  return boiska.map((b, i) => {
+    if (!b) return b;
+    const inne = boiska.flatMap((o, j) => (o && j !== i ? o.linie.filter((l) => l.punkty.length === 2 && !l.koncowaKosza) : []));
+    const linie = b.linie.filter((l) => !l.koncowaKosza || !inne.some((o) => pokrywaSie(l.punkty, o.punkty)));
+    return linie.length === b.linie.length ? b : { ...b, linie };
+  });
 }

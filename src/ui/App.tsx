@@ -4,8 +4,8 @@ import { zbudujSiatke } from '../calc/siatka';
 import { zestawienie as policzZestawienie } from '../calc/zestawienie';
 import { formatCm, tytulProjektu, wymiaryCalkowite, etykietaWymiaru } from '../calc/wymiary';
 import type { Boisko, OperacjaObrysu, Projekt, ProstokatPlytek, Strefa } from '../model/projekt';
-import { boiskoNaRysunku } from '../sporty/geometria';
-import { SLUPKI, SPORTY, opisSportu, type SportId } from '../sporty/szablony';
+import { boiskoNaRysunku, usunZbedneLinieKoncowe } from '../sporty/geometria';
+import { SLUPKI, SPORTY, jedenKosz, opisSportu, type SportId } from '../sporty/szablony';
 import { nowyProjekt, wzorWarszawa } from '../wzory';
 import { ladujKatalog } from './ladujKatalog';
 import { Rzut, type Narzedzie } from './Rzut';
@@ -139,10 +139,14 @@ export function App() {
     const uzyte = new Set(boiska.map((b) => b.farba));
     const b: Boisko = {
       sport: nowySport, x2: 2 * r.x + r.w, y2: 2 * r.y + r.h,
-      obrot: nowySport === 'kosz' ? 0 : r.h > r.w ? 90 : 0,
+      obrot: r.h > r.w ? 90 : 0,
       farba: (farby.find((f) => !uzyte.has(f.id)) ?? farby[0]).id,
     };
-    if (nowySport === 'kosz') b.x2 = 2 * (r.x + r.w);
+    // Jeden kosz: linia końcowa wzdłuż dłuższego boku pola (tablica przy tej krawędzi).
+    if (jedenKosz(nowySport)) {
+      // linia końcowa na środku pierwszego rzędu płytek, żeby cała leżała na nawierzchni
+      if (r.w >= r.h) { b.obrot = 270; b.y2 = 2 * r.y + 1; } else { b.obrot = 0; b.x2 = 2 * (r.x + r.w) - 1; }
+    }
     zmien((p) => { (p.boiska ??= []).push(b); return p; });
     setZazn({ rodzaj: 'boisko', i: boiska.length });
   };
@@ -206,7 +210,8 @@ export function App() {
   const farby = [...katalog.farby, ...(projekt.farbyWlasne ?? [])];
   const farba = (id: string) => farby.find((f) => f.id === id) ?? { id, nazwa: id, ekran: '#ffffff' };
   const boiska = projekt.boiska ?? [];
-  const boiskaGeo = boiska.map((b) => (b.ukryte ? null : { geo: boiskoNaRysunku(b, model.bokPlytkiCm, 'siatka' in wynik ? wynik.siatka : undefined), kolor: farba(b.farba).ekran }));
+  const geometrie = usunZbedneLinieKoncowe(boiska.map((b) => (b.ukryte ? null : boiskoNaRysunku(b, model.bokPlytkiCm, 'siatka' in wynik ? wynik.siatka : undefined))));
+  const boiskaGeo = geometrie.map((g, i) => (g ? { geo: g, kolor: farba(boiska[i].farba).ekran } : null));
   const zest = 'zest' in wynik ? wynik.zest : null;
   const wym = 'wym' in wynik ? wynik.wym : null;
   const glowny = projekt.obrys.find((o) => o.tryb === 'dodaj');
@@ -291,12 +296,12 @@ export function App() {
                     {glowny && <button onClick={() => zmienBoisko(i, (q) => { q.x2 = 2 * glowny.x + glowny.w; q.y2 = 2 * glowny.y + glowny.h; })}>Na środek głównego prostokąta</button>}
                     <p className="maly">Środek {b.x2 % 2 === 0 ? 'na łączeniu płytek' : 'na środku płytki'} (x), {b.y2 % 2 === 0 ? 'na łączeniu płytek' : 'na środku płytki'} (y).</p>
                     <span className="pola dwa">
-                      {b.sport === 'kosz' ? 'szer. [cm]' : 'dł. [cm]'}<input type="number" step={1} value={b.sport === 'kosz' ? b.szerokosc ?? op.szerokosc : b.dlugosc ?? op.dlugosc}
-                        onChange={(e) => e.target.value !== '' && zmienBoisko(i, (q) => { const v = Number(e.target.value); if (q.sport === 'kosz') q.szerokosc = v === op.szerokosc ? undefined : v; else q.dlugosc = v === op.dlugosc ? undefined : v; })} />
-                      {b.sport === 'kosz' ? 'boczne [cm]' : 'szer. [cm]'}<input type="number" step={1} min={0} value={b.sport === 'kosz' ? b.dlugosc ?? op.dlugosc : b.szerokosc ?? op.szerokosc}
-                        onChange={(e) => e.target.value !== '' && zmienBoisko(i, (q) => { const v = Number(e.target.value); if (q.sport === 'kosz') q.dlugosc = v === op.dlugosc ? undefined : v; else q.szerokosc = v === op.szerokosc ? undefined : v; })} />
+                      {jedenKosz(b.sport) ? 'szer. [cm]' : 'dł. [cm]'}<input type="number" step={1} value={jedenKosz(b.sport) ? b.szerokosc ?? op.szerokosc : b.dlugosc ?? op.dlugosc}
+                        onChange={(e) => e.target.value !== '' && zmienBoisko(i, (q) => { const v = Number(e.target.value); if (jedenKosz(q.sport)) q.szerokosc = v === op.szerokosc ? undefined : v; else q.dlugosc = v === op.dlugosc ? undefined : v; })} />
+                      {jedenKosz(b.sport) ? 'boczne [cm]' : 'szer. [cm]'}<input type="number" step={1} min={0} value={jedenKosz(b.sport) ? b.dlugosc ?? op.dlugosc : b.szerokosc ?? op.szerokosc}
+                        onChange={(e) => e.target.value !== '' && zmienBoisko(i, (q) => { const v = Number(e.target.value); if (jedenKosz(q.sport)) q.dlugosc = v === op.dlugosc ? undefined : v; else q.szerokosc = v === op.szerokosc ? undefined : v; })} />
                     </span>
-                    {b.sport === 'kosz' && <p className="maly">Szerokość = długość linii końcowej (proste łuku 0,90 m od jej końców). „Boczne” = długość linii bocznych od linii końcowej, 0 = bez linii bocznych.</p>}
+                    {jedenKosz(b.sport) && <p className="maly">Szerokość = długość linii końcowej (proste łuku 0,90 m od jej końców). „Boczne” = długość linii bocznych od linii końcowej, 0 = bez linii bocznych.</p>}
                     {SLUPKI[b.sport] !== undefined && (
                       <span className="pola dwa">
                         słupki od linii [cm]<input type="number" step={1} value={b.slupki ?? SLUPKI[b.sport]}
@@ -306,7 +311,7 @@ export function App() {
                     {(b.dlugosc !== undefined || b.szerokosc !== undefined || b.slupki !== undefined) && (
                       <button onClick={() => zmienBoisko(i, (q) => { delete q.dlugosc; delete q.szerokosc; delete q.slupki; })}>Wymiary wg przepisów</button>
                     )}
-                    {b.sport !== 'kosz' && (b.dlugosc !== undefined || b.szerokosc !== undefined) && <p className="maly">Zmniejszone boisko: na razie skracane są tylko linie zewnętrzne, pole pod koszem i łuki zostają wg przepisów (czekamy na zasadę zmniejszania).</p>}
+                    {!jedenKosz(b.sport) && (b.dlugosc !== undefined || b.szerokosc !== undefined) && <p className="maly">Zmniejszone boisko: na razie skracane są tylko linie zewnętrzne, pole pod koszem i łuki zostają wg przepisów (czekamy na zasadę zmniejszania).</p>}
                   </div>
                 );
               })}
