@@ -1,6 +1,7 @@
 // Wymiary w cm liczone z liczby płytek i boku płytki wybranego modelu.
 import type { ModelPlytki } from '../catalog/katalog';
 import type { Siatka } from './siatka';
+import type { OperacjaObrysu } from '../model/projekt';
 
 /** Długość n płytek w setnych częściach cm (liczby całkowite, bez błędów zaokrągleń). */
 export function dlugoscSetne(n: number, m: ModelPlytki): number {
@@ -43,14 +44,25 @@ export function wymiaryCalkowite(s: Siatka, m: ModelPlytki): WymiaryCalkowite {
   };
 }
 
-export type ZaokraglenieTytulu = 'metr' | '10cm' | 'cm';
+export type ZaokraglenieTytulu = 'polMetra' | 'metr' | '10cm' | 'cm';
 
-/** Wymiar do tytułu, np. „20x11”, „34x20.6”, „34.68x32.38”. */
-export function wymiarTytulu(cmX: number, cmY: number, tryb: ZaokraglenieTytulu): string {
-  const krok = tryb === 'metr' ? 100 : tryb === '10cm' ? 10 : 1;
+/** Wymiar do tytułu, np. „20x11”, „34.5x31”. Domyślnie zaokrąglenie do pół metra (ustalenie 8.12.2026). */
+export function wymiarTytulu(cmX: number, cmY: number, tryb: ZaokraglenieTytulu = 'polMetra'): string {
+  const krok = tryb === 'polMetra' ? 50 : tryb === 'metr' ? 100 : tryb === '10cm' ? 10 : 1;
   const f = (cm: number) => {
     const m = Math.round(cm / krok) * krok / 100;
     return String(Number(m.toFixed(2)));
   };
   return `${f(cmX)}x${f(cmY)}`;
+}
+
+/**
+ * Wymiar do tytułu arkusza: sam główny prostokąt (bez występów), z obrzeżem,
+ * zaokrąglony do pół metra. Główny prostokąt = pierwsza operacja „dodaj” w obrysie.
+ */
+export function tytulProjektu(obrys: OperacjaObrysu[], m: ModelPlytki, tryb: ZaokraglenieTytulu = 'polMetra'): string {
+  const g = obrys.find((o) => o.tryb === 'dodaj');
+  if (!g) return '';
+  const ob = Math.round(m.obrzezeCm * 100) * 2;
+  return wymiarTytulu((dlugoscSetne(g.w, m) + ob) / 100, (dlugoscSetne(g.h, m) + ob) / 100, tryb);
 }

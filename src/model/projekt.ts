@@ -8,7 +8,8 @@ export interface ProstokatPlytek {
   h: number; // liczba płytek w pionie
 }
 
-/** Obrys budujemy kolejnymi operacjami: dodaj prostokąt / odejmij prostokąt. */
+/** Obrys budujemy kolejnymi operacjami: dodaj prostokąt / odejmij prostokąt.
+ *  Pierwsza operacja „dodaj” to główny prostokąt boiska (z niego liczony jest wymiar w tytule). */
 export interface OperacjaObrysu extends ProstokatPlytek {
   tryb: 'dodaj' | 'odejmij';
 }

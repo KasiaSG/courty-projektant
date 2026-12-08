@@ -4,7 +4,7 @@ import { zbudujKatalog, kolorySerii, type Konfiguracja } from '../src/catalog/ka
 import { wczytajListeZasobow } from '../src/catalog/xlsx';
 import { zestawienie } from '../src/calc/zestawienie';
 import { zbudujSiatke } from '../src/calc/siatka';
-import { etykietaWymiaru, wymiarTytulu, wymiaryCalkowite } from '../src/calc/wymiary';
+import { etykietaWymiaru, tytulProjektu, wymiarTytulu, wymiaryCalkowite } from '../src/calc/wymiary';
 import type { Projekt } from '../src/model/projekt';
 
 const buf = (p: string) => {
@@ -75,7 +75,10 @@ describe('wzór Warszawa', () => {
     expect(etykietaWymiaru(59, C2)).toBe('1511,58 [59-szt.C2]');
     expect(etykietaWymiaru(135, C2)).toBe('3458,70 [135-szt.C2]');
     const w = wymiaryCalkowite(zbudujSiatke({ ...warszawa, obrys: [warszawa.obrys[0], warszawa.obrys[1]] }), C2);
-    expect(w.zObrzezemCm).toEqual({ x: 3468.7, y: 3238.12 }); // 32,38 m jak w specyfikacji
+    expect(w.zObrzezemCm).toEqual({ x: 3468.7, y: 3238.12 });
+  });
+  it('tytuł: główny prostokąt bez występów, do pół metra', () => {
+    expect(tytulProjektu(warszawa.obrys, C2)).toBe('34.5x31'); // 34,68 × 31,10 m
   });
 });
 
@@ -85,7 +88,7 @@ describe('pozostałe wzory', () => {
     expect([z.plytkiRazem, z.ilosci.obrzeza, z.ilosci.narozniki]).toEqual([3234, 238, 4]);
     const w = wymiaryCalkowite(zbudujSiatke(prost(77, 42, 'M-20-270-004')), C2);
     expect(w.zObrzezemCm).toEqual({ x: 1982.74, y: 1086.04 });
-    expect(wymiarTytulu(w.zObrzezemCm.x, w.zObrzezemCm.y, 'metr')).toBe('20x11');
+    expect(wymiarTytulu(w.zObrzezemCm.x, w.zObrzezemCm.y)).toBe('20x11');
   });
   it('Białoruś 109×58', () => {
     const z = zestawienie(prost(109, 58, 'M-20-270-003'), katalog);
@@ -95,7 +98,7 @@ describe('pozostałe wzory', () => {
     const z = zestawienie(prost(132, 80, NIEB), katalog);
     expect([z.plytkiRazem, z.ilosci.obrzeza, z.ilosci.narozniki]).toEqual([10560, 424, 4]);
     const w = wymiaryCalkowite(zbudujSiatke(prost(132, 80, NIEB)), C2);
-    expect(wymiarTytulu(w.zObrzezemCm.x, w.zObrzezemCm.y, '10cm')).toBe('33.9x20.6');
+    expect(wymiarTytulu(w.zObrzezemCm.x, w.zObrzezemCm.y)).toBe('34x20.5'); // 33,92 × 20,60 m
   });
 });
 
