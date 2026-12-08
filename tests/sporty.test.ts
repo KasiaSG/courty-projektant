@@ -50,3 +50,32 @@ describe('koszykówka', () => {
     expect(Math.abs(X - 1402.5)).toBeLessThanOrEqual(BOK / 4);
   });
 });
+
+import { boiskoNaRysunku } from '../src/sporty/geometria';
+import { zbudujSiatke } from '../src/calc/siatka';
+
+describe('linie na granicy kolorów', () => {
+  const projekt = {
+    modelId: 'C2', kolorTla: 'A',
+    obrys: [{ tryb: 'dodaj' as const, x: 0, y: 0, w: 80, h: 50 }],
+    strefy: [{ x: 10, y: 8, w: 60, h: 34, indeks: 'B' }],
+  };
+  const siatka = zbudujSiatke(projekt);
+  const b = { sport: 'siatkowka' as const, x2: 80, y2: 50, obrot: 0 as const, farba: 'bialy' };
+  const ys = (g: ReturnType<typeof boiskoNaRysunku>) =>
+    g.linie.filter((l) => l.punkty.length === 2 && Math.abs(l.punkty[0][1] - l.punkty[1][1]) < 1e-9 && Math.abs(l.punkty[0][0] - l.punkty[1][0]) > 10).map((l) => l.punkty[0][1]);
+  it('bez kolorów linia boczna leży na środku płytki (7,5)', () => {
+    expect(ys(boiskoNaRysunku(b, 25.62))).toContain(7.5);
+  });
+  it('przy granicy kolorów (8) linia boczna przechodzi na łączenie płytek', () => {
+    const y = ys(boiskoNaRysunku(b, 25.62, siatka));
+    expect(y.some((v) => Math.abs(v - 8) < 1e-9)).toBe(true);
+    expect(y.some((v) => Math.abs(v - 42) < 1e-9)).toBe(true);
+    expect(y.some((v) => Math.abs(v - 7.5) < 1e-9)).toBe(false);
+  });
+  it('linie poprzeczne kończą się na przesuniętej linii bocznej', () => {
+    const g = boiskoNaRysunku(b, 25.62, siatka);
+    const pion = g.linie.filter((l) => l.punkty.length === 2 && Math.abs(l.punkty[0][0] - l.punkty[1][0]) < 1e-9);
+    for (const l of pion) expect([l.punkty[0][1], l.punkty[1][1]].map((v) => Math.round(v * 1e6) / 1e6).sort((a, c) => a - c)).toEqual([8, 42]);
+  });
+});

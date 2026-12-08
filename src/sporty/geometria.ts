@@ -1,11 +1,13 @@
 // Przeliczenie boiska z układu lokalnego (cm) na układ rysunku (płytki).
 import type { Boisko } from '../model/projekt';
-import { punktyLuku, szablon, type Pkt, type Sprzet } from './szablony';
+import type { Siatka } from '../calc/siatka';
+import { punktyLuku, szablon, type Linia, type Pkt, type Sprzet, type Szablon } from './szablony';
 
 export interface Lamana {
   punkty: Pkt[]; // w płytkach
   zamknieta?: boolean;
   przerywana?: boolean;
+  wypelniona?: boolean;
 }
 
 export interface BoiskoNaRysunku {
@@ -21,12 +23,94 @@ export function transformacja(b: Boisko, bokCm: number) {
   return ([x, y]: Pkt): Pkt => [cx + (x * cos - y * sin) / bokCm, cy + (x * sin + y * cos) / bokCm];
 }
 
-export function boiskoNaRysunku(b: Boisko, bokCm: number): BoiskoNaRysunku {
-  const t = szablon(b.sport, bokCm, b.dlugosc, b.szerokosc);
+/** Jak daleko (w płytkach) linia może się przesunąć na granicę dwóch kolorów płytek. */
+export const TOLERANCJA_GRANICY_KOLOROW = 0.5;
+
+const eq = (a: number, b: number) => Math.abs(a - b) < 1e-6;
+
+/**
+ * Linie, które wypadają przy granicy dwóch kolorów płytek, przesuwamy dokładnie na tę granicę
+ * (ustalenie 8.12.2026). Działa w układzie lokalnym boiska: każdą wartość współrzędnej, na której
+ * leży linia prosta, zamieniamy razem z końcami innych linii i środkami łuków o tej samej wartości,
+ * żeby linie nadal się łączyły.
+ */
+export function dopasujDoKolorow(t: Szablon, b: Boisko, bokCm: number, s: Siatka): Szablon {
+  const T = transformacja(b, bokCm);
+  const kolor = (x: number, y: number) => {
+    const i = x - s.x0, j = y - s.y0;
+    return i < 0 || j < 0 || i >= s.w || j >= s.h ? -1 : s.komorki[j * s.w + i];
+  };
+  const odcinki = t.linie.filter((l): l is Extract<Linia, { typ: 'odcinek' }> => l.typ === 'odcinek');
+  const zamiany: [Map<number, number>, Map<number, number>] = [new Map(), new Map()];
+  for (const os of [0, 1] as const) {
+    const wartosci = new Map<number, [number, number][]>(); // wartość → zakresy wzdłuż linii
+    for (const o of odcinki) {
+      if (!eq(o.a[os], o.b[os])) continue;
+      const dl = Math.abs(o.a[1 - os] - o.b[1 - os]);
+      if (dl < 150) continue; // krótkie znaczniki idą za liną, do której należą
+      const k = Math.round(o.a[os] * 1e6) / 1e6;
+      (wartosci.get(k) ?? wartosci.set(k, []).get(k)!).push([o.a[1 - os], o.b[1 - os]]);
+    }
+    for (const [v, zakresy] of wartosci) {
+      const pkt = (vv: number, u: number): Pkt => (os === 0 ? T([vv, u]) : T([u, vv]));
+      const p0 = pkt(v, 0), p1 = pkt(v + 1, 0);
+      const swiatOs = eq(p0[0], p1[0]) ? 1 : 0; // która współrzędna świata zmienia się z v
+      const naCm = p1[swiatOs] - p0[swiatOs];
+      const c = p0[swiatOs];
+      let najlepsza: number | null = null;
+      for (let j = Math.ceil(c - TOLERANCJA_GRANICY_KOLOROW); j <= Math.floor(c + TOLERANCJA_GRANICY_KOLOROW); j++) {
+        let rozne = 0, wszystkie = 0;
+        for (const [u1, u2] of zakresy) {
+          const a = pkt(v, u1)[1 - swiatOs], bb = pkt(v, u2)[1 - swiatOs];
+          for (let r = Math.floor(Math.min(a, bb)); r < Math.ceil(Math.max(a, bb)); r++) {
+            const k1 = swiatOs === 0 ? kolor(j - 1, r) : kolor(r, j - 1);
+            const k2 = swiatOs === 0 ? kolor(j, r) : kolor(r, j);
+            wszystkie++;
+            if (k1 >= 0 && k2 >= 0 && k1 !== k2) rozne++;
+          }
+        }
+        if (wszystkie > 0 && rozne >= Math.max(1, wszystkie / 2) && (najlepsza === null || Math.abs(j - c) < Math.abs(najlepsza - c))) najlepsza = j;
+      }
+      if (najlepsza !== null && !eq(najlepsza, c)) zamiany[os].set(v, v + (najlepsza - c) / naCm);
+    }
+  }
+  if (!zamiany[0].size && !zamiany[1].size) return t;
+  const zm = (os: 0 | 1, v: number) => {
+    for (const [stara, nowa] of zamiany[os]) if (eq(stara, v)) return nowa;
+    return v;
+  };
+  const P = (p: Pkt): Pkt => [zm(0, p[0]), zm(1, p[1])];
+  const linie: Linia[] = t.linie.map((l) => {
+    switch (l.typ) {
+      case 'odcinek': return { ...l, a: P(l.a), b: P(l.b) };
+      case 'okrag': return { ...l, c: P(l.c) };
+      case 'luk': {
+        // łuk, którego koniec leży na przesuniętej linii, przesuwa się razem z nią (promień bez zmian)
+        const c: Pkt = P(l.c);
+        for (const kat of [l.od, l.do]) {
+          const k = (kat * Math.PI) / 180;
+          const e: Pkt = [l.c[0] + l.r * Math.cos(k), l.c[1] + l.r * Math.sin(k)];
+          for (const os of [0, 1] as const) {
+            const d = zm(os, e[os]) - e[os];
+            if (!eq(d, 0) && eq(c[os], l.c[os])) c[os] += d;
+          }
+        }
+        return { ...l, c };
+      }
+      case 'pole': return { ...l, x1: zm(0, l.x1), x2: zm(0, l.x2), y1: zm(1, l.y1), y2: zm(1, l.y2) };
+    }
+  });
+  return { ...t, linie };
+}
+
+export function boiskoNaRysunku(b: Boisko, bokCm: number, siatka?: Siatka): BoiskoNaRysunku {
+  const t0 = szablon(b.sport, bokCm, b.dlugosc, b.szerokosc, b.slupki);
+  const t = siatka ? dopasujDoKolorow(t0, b, bokCm, siatka) : t0;
   const T = transformacja(b, bokCm);
   const linie: Lamana[] = t.linie.map((l) => {
     if (l.typ === 'odcinek') return { punkty: [T(l.a), T(l.b)], przerywana: l.przerywana };
     if (l.typ === 'okrag') return { punkty: punktyLuku(l.c, l.r, 0, 360).map(T), zamknieta: true };
+    if (l.typ === 'pole') return { punkty: ([[l.x1, l.y1], [l.x2, l.y1], [l.x2, l.y2], [l.x1, l.y2]] as Pkt[]).map(T), zamknieta: true, wypelniona: true };
     return { punkty: punktyLuku(l.c, l.r, l.od, l.do).map(T), przerywana: l.przerywana };
   });
   const prost = (x1: number, y1: number, x2: number, y2: number): Pkt[] => [[x1, y1], [x2, y1], [x2, y2], [x1, y2]];

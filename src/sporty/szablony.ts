@@ -17,7 +17,8 @@ export type Pkt = [number, number];
 export type Linia =
   | { typ: 'odcinek'; a: Pkt; b: Pkt; przerywana?: boolean }
   | { typ: 'luk'; c: Pkt; r: number; od: number; do: number; przerywana?: boolean } // kąty w stopniach
-  | { typ: 'okrag'; c: Pkt; r: number };
+  | { typ: 'okrag'; c: Pkt; r: number }
+  | { typ: 'pole'; x1: number; x2: number; y1: number; y2: number }; // zamalowany prostokąt (np. strefa neutralna)
 
 export type Sprzet =
   | { typ: 'tablica'; a: Pkt; b: Pkt } // tablica kosza (rzut)
@@ -48,13 +49,16 @@ export interface OpisSportu {
 
 export const SPORTY: OpisSportu[] = [
   { id: 'koszykowka', nazwa: 'Koszykówka – pełne boisko', dlugosc: 2800, szerokosc: 1500, zmiennyWymiar: true, przepisy: 'FIBA: 28 × 15 m mierzone do wewnętrznej krawędzi linii ograniczających, łuk 6,75 m, pole 4,90 × 5,80 m' },
-  { id: 'kosz', nazwa: 'Kosz – strefa pod koszem (dodatkowy kosz)', dlugosc: 900, szerokosc: 1500, zmiennyWymiar: false, przepisy: 'FIBA: pole 4,90 × 5,80 m, łuk 6,75 m; linia końcowa umowna' },
+  { id: 'kosz', nazwa: 'Kosz – strefa pod koszem (dodatkowy kosz)', dlugosc: 0, szerokosc: 1500, zmiennyWymiar: true, przepisy: 'FIBA: pole 4,90 × 5,80 m, łuk 6,75 m. Szerokość = długość linii końcowej (proste łuku 0,90 m od jej końców); długość = linie boczne od linii końcowej, 0 = bez linii bocznych' },
   { id: 'siatkowka', nazwa: 'Siatkówka', dlugosc: 1800, szerokosc: 900, zmiennyWymiar: true, przepisy: 'FIVB: 18 × 9 m z liniami, linie ataku 3 m od osi linii środkowej' },
   { id: 'reczna', nazwa: 'Piłka ręczna', dlugosc: 4000, szerokosc: 2000, zmiennyWymiar: true, przepisy: 'IHF: 40 × 20 m, pole bramkowe 6 m, linia rzutów wolnych 9 m (przerywana), linia 7 m, linia 4 m' },
-  { id: 'tenis', nazwa: 'Tenis', dlugosc: 2377, szerokosc: 1097, zmiennyWymiar: false, przepisy: 'ITF: 23,77 × 10,97 m (deblowy), 8,23 m (singlowy), linie serwisowe 6,40 m od siatki' },
-  { id: 'badminton', nazwa: 'Badminton', dlugosc: 1340, szerokosc: 610, zmiennyWymiar: false, przepisy: 'BWF: 13,40 × 6,10 m (deblowy), 5,18 m (singlowy), krótka linia serwisu 1,98 m, długa (debel) 0,76 m od linii końcowej' },
-  { id: 'pickleball', nazwa: 'Pickleball', dlugosc: 1341, szerokosc: 610, zmiennyWymiar: false, przepisy: 'USA Pickleball: 44 × 20 ft (13,41 × 6,10 m), strefa bez woleja 7 ft (2,13 m)' },
+  { id: 'tenis', nazwa: 'Tenis', dlugosc: 2377, szerokosc: 1097, zmiennyWymiar: true, przepisy: 'ITF: 23,77 × 10,97 m (deblowy), 8,23 m (singlowy), linie serwisowe 6,40 m od siatki' },
+  { id: 'badminton', nazwa: 'Badminton', dlugosc: 1340, szerokosc: 610, zmiennyWymiar: true, przepisy: 'BWF: 13,40 × 6,10 m (deblowy), 5,18 m (singlowy), krótka linia serwisu 1,98 m, długa (debel) 0,76 m od linii końcowej' },
+  { id: 'pickleball', nazwa: 'Pickleball', dlugosc: 1341, szerokosc: 610, zmiennyWymiar: true, przepisy: 'USA Pickleball: 44 × 20 ft (13,41 × 6,10 m), strefa bez woleja 7 ft (2,13 m)' },
 ];
+
+/** Domyślna odległość słupków od zewnętrznej krawędzi linii bocznej (cm); tuleje montuje firma wg projektu. */
+export const SLUPKI: Partial<Record<SportId, number>> = { siatkowka: 100, tenis: 91.4, badminton: 0, pickleball: 30.5 };
 
 export const opisSportu = (id: SportId) => SPORTY.find((s) => s.id === id)!;
 
@@ -65,6 +69,7 @@ export const przyciagnij = (bokCm: number) => (v: number) => (Math.round((v / bo
 
 /** Odbicie lustrzane względem osi y (druga połowa boiska). */
 function lustro(l: Linia): Linia {
+  if (l.typ === 'pole') return { ...l, x1: -l.x2, x2: -l.x1 };
   if (l.typ === 'odcinek') return { ...l, a: [-l.a[0], l.a[1]], b: [-l.b[0], l.b[1]] };
   if (l.typ === 'okrag') return { ...l, c: [-l.c[0], l.c[1]] };
   return { ...l, c: [-l.c[0], l.c[1]], od: 180 - l.do, do: 180 - l.od };
@@ -107,6 +112,16 @@ function strefaKosza(E: number, krawedzKoncowej: number, Y3: number, s: (v: numb
   const rs = 125 + W;
   linie.push({ typ: 'luk', c: [bx, 0], r: rs, od: 90, do: 270 });
   linie.push({ typ: 'odcinek', a: [bx, -rs], b: [tx, -rs] }, { typ: 'odcinek', a: [bx, rs], b: [tx, rs] });
+  // Miejsca do zbiórki przy rzutach wolnych (FIBA): od wewn. krawędzi linii końcowej wzdłuż boku pola:
+  // znacznik 1,75 m, miejsce 0,85, strefa neutralna 0,40 (zamalowana), miejsce 0,85, znacznik, miejsce 0,85, znacznik.
+  // Znaczniki 10 cm na zewnątrz pola, 5 cm szerokości.
+  const zx = (d: number) => s(krawedzKoncowej - d); // odległość od linii końcowej → x (dopasowane do siatki)
+  for (const zn of [-1, 1]) {
+    const y1 = zn * (K + W), y2 = zn * (K + W + 10);
+    for (const d of [175 + W, 305 + 85 + W, 305 + 85 + 5 + 85 + W]) linie.push({ typ: 'odcinek', a: [zx(d), y1], b: [zx(d), y2] });
+    const n1 = zx(265 + 20) + 20, n2 = n1 - 40; // strefa neutralna 40 cm, środek dopasowany
+    linie.push({ typ: 'pole', x1: Math.min(n1, n2), x2: Math.max(n1, n2), y1: Math.min(y1, y2), y2: Math.max(y1, y2) });
+  }
   const sprzet: Sprzet[] = [
     { typ: 'tablica', a: [tx, -90], b: [tx, 90] },
     { typ: 'obrecz', c: [bx, 0], r: 22.5 },
@@ -115,7 +130,7 @@ function strefaKosza(E: number, krawedzKoncowej: number, Y3: number, s: (v: numb
 }
 
 /** Tworzy szablon boiska. dlugosc/szerokosc w cm – wymiar pola gry wg definicji danego sportu. */
-export function szablon(sport: SportId, bokCm: number, dlugosc?: number, szerokosc?: number): Szablon {
+export function szablon(sport: SportId, bokCm: number, dlugosc?: number, szerokosc?: number, slupki?: number): Szablon {
   const s = przyciagnij(bokCm);
   const o = opisSportu(sport);
   const L = dlugosc ?? o.dlugosc, S = szerokosc ?? o.szerokosc;
@@ -141,19 +156,24 @@ export function szablon(sport: SportId, bokCm: number, dlugosc?: number, szeroko
       // Dodatkowy kosz: strefa pod koszem bez linii bocznych. Linia końcowa umowna (pod tablicą),
       // środek układu = wewnętrzna krawędź linii końcowej (pod tablicą).
       // Kosz jest po stronie +x, łuk w stronę −x.
-      const E = s(W); // oś umownej linii końcowej
-      const k = strefaKosza(E, E - W, s(750 - 90 - W), s);
-      linie.push({ typ: 'odcinek', a: [E, -s(300)], b: [E, s(300)] });
+      const E = s(W); // oś linii końcowej
+      const Y = s(S / 2 + W); // końce linii końcowej = osie linii bocznych
+      const k = strefaKosza(E, E - W, s(Y - W - 90 - W), s);
+      linie.push({ typ: 'odcinek', a: [E, -Y], b: [E, Y] });
+      if (L > 0) {
+        const D = s(E - W - L - W); // linie boczne długości L od wewn. krawędzi linii końcowej
+        linie.push({ typ: 'odcinek', a: [E, -Y], b: [D, -Y] }, { typ: 'odcinek', a: [E, Y], b: [D, Y] });
+      }
       linie.push(...k.linie);
       sprzet.push(...k.sprzet);
-      return { linie, sprzet, granica: { x1: -700, x2: 0, y1: -700, y2: 700 } };
+      return { linie, sprzet, granica: { x1: -Math.max(700, L + W), x2: E + W, y1: -Y - W, y2: Y + W } };
     }
     case 'siatkowka': {
       const X = s(L / 2 - W), Y = s(S / 2 - W); // linie wchodzą w wymiar 18 × 9
       linie.push(...prostokat(X, Y));
       linie.push({ typ: 'odcinek', a: [0, -Y], b: [0, Y] });
       polowa([{ typ: 'odcinek', a: [s(300 - W), -Y], b: [s(300 - W), Y] }]); // linie ataku
-      const ys = S / 2 + 100; // słupki 1 m za liniami bocznymi
+      const ys = S / 2 + (slupki ?? 100); // słupki domyślnie 1 m za liniami bocznymi
       sprzet.push({ typ: 'siatka', a: [0, -ys], b: [0, ys] }, { typ: 'slupek', c: [0, -ys], bok: 20 }, { typ: 'slupek', c: [0, ys], bok: 20 });
       return { linie, sprzet, granica: { x1: -L / 2, x2: L / 2, y1: -S / 2, y2: S / 2 } };
     }
@@ -194,7 +214,7 @@ export function szablon(sport: SportId, bokCm: number, dlugosc?: number, szeroko
         { typ: 'odcinek', a: [X - W - 10, 0], b: [X, 0] }, // znacznik środka 10 cm od wewn. krawędzi linii końcowej
       ]);
       linie.push({ typ: 'odcinek', a: [-V, 0], b: [V, 0] }); // środkowa linia serwisowa
-      const ys = S / 2 + 91.4;
+      const ys = S / 2 + (slupki ?? 91.4);
       sprzet.push({ typ: 'siatka', a: [0, -ys], b: [0, ys] }, { typ: 'slupek', c: [0, -ys], bok: 15 }, { typ: 'slupek', c: [0, ys], bok: 15 });
       return { linie, sprzet, granica: { x1: -L / 2, x2: L / 2, y1: -S / 2, y2: S / 2 } };
     }
@@ -209,7 +229,7 @@ export function szablon(sport: SportId, bokCm: number, dlugosc?: number, szeroko
         { typ: 'odcinek', a: [D, -Yd], b: [D, Yd] },
         { typ: 'odcinek', a: [K, 0], b: [X, 0] },
       ]);
-      const ys = S / 2;
+      const ys = S / 2 + (slupki ?? 0);
       sprzet.push({ typ: 'siatka', a: [0, -ys], b: [0, ys] }, { typ: 'slupek', c: [0, -ys], bok: 15 }, { typ: 'slupek', c: [0, ys], bok: 15 });
       return { linie, sprzet, granica: { x1: -L / 2, x2: L / 2, y1: -S / 2, y2: S / 2 } };
     }
@@ -220,7 +240,7 @@ export function szablon(sport: SportId, bokCm: number, dlugosc?: number, szeroko
         { typ: 'odcinek', a: [N, -Y], b: [N, Y] },
         { typ: 'odcinek', a: [N, 0], b: [X, 0] },
       ]);
-      const ys = S / 2 + 30.5;
+      const ys = S / 2 + (slupki ?? 30.5);
       sprzet.push({ typ: 'siatka', a: [0, -ys], b: [0, ys] }, { typ: 'slupek', c: [0, -ys], bok: 15 }, { typ: 'slupek', c: [0, ys], bok: 15 });
       return { linie, sprzet, granica: { x1: -L / 2, x2: L / 2, y1: -S / 2, y2: S / 2 } };
     }

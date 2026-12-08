@@ -107,3 +107,6 @@ main { grid-area: rzut; position: relative; overflow: hidden; background: #e9ebe
 .legenda { display: grid; grid-template-columns: 22px auto 1fr; gap: 8px; align-items: center; padding: 4px 0; }
 .legenda i { height: 5px; border: 1px solid rgba(0,0,0,.35); border-radius: 1px; }
 .legenda span { color: var(--szary); font-size: 12px; }
+.rzut.boiska { cursor: move; }
+.rzut.boiska.chwyt { cursor: grabbing; }
+.zaznaczenieTlo.slabe { fill: rgba(255,47,110,.07); }

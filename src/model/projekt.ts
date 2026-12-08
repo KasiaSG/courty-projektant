@@ -33,6 +33,7 @@ export interface Boisko {
   farba: string; // id farby z konfiguracji albo z farbyWlasne
   dlugosc?: number; // cm, gdy boisko zmniejszone
   szerokosc?: number;
+  slupki?: number; // odległość słupków od linii bocznej, cm
   ukryte?: boolean;
 }
 

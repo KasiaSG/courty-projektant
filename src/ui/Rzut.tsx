@@ -17,16 +17,21 @@ interface Props {
   pokazSiatke: boolean;
   spacja: boolean; // przytrzymana spacja = przesuwanie widoku (jak w Photoshopie)
   zaznaczenie: { rodzaj: 'obrys' | 'strefa' | 'boisko'; i: number } | null;
-  boiska: { geo: BoiskoNaRysunku; kolor: string }[];
+  boiska: { geo: BoiskoNaRysunku; kolor: string; i: number }[];
+  /** Zakładka „Boiska i linie”: przeciąganie łapie boisko (spacja nadal przesuwa widok). */
+  trybBoisk: boolean;
+  onWybierzBoisko: (i: number | null) => void;
+  onPrzesunBoisko: (i: number, dx2: number, dy2: number) => void;
   onNarysuj: (r: ProstokatPlytek) => void;
 }
 
 const GRAFIT = '#4A5052';
 
-export function Rzut({ projekt, siatka: s, katalog, model, narzedzie, pokazSiatke, spacja, zaznaczenie, boiska, onNarysuj }: Props) {
+export function Rzut({ projekt, siatka: s, katalog, model, narzedzie, pokazSiatke, spacja, zaznaczenie, boiska, trybBoisk, onWybierzBoisko, onPrzesunBoisko, onNarysuj }: Props) {
   const svg = useRef<SVGSVGElement>(null);
   const [start, setStart] = useState<{ x: number; y: number } | null>(null);
   const [kursor, setKursor] = useState<{ x: number; y: number } | null>(null);
+  const [ciag, setCiag] = useState<{ i: number; sx: number; sy: number; dx2: number; dy2: number } | null>(null);
   const e = model.obrzezeCm / model.bokPlytkiCm; // grubość obrzeża w płytkach
 
   const kolorEkranu = (indeks: string) =>
@@ -88,13 +93,23 @@ export function Rzut({ projekt, siatka: s, katalog, model, narzedzie, pokazSiatk
   const prostokat = (a: { x: number; y: number }, b: { x: number; y: number }): ProstokatPlytek => ({
     x: Math.min(a.x, b.x), y: Math.min(a.y, b.y), w: Math.abs(a.x - b.x), h: Math.abs(a.y - b.y),
   });
-  const rysuje = narzedzie !== 'wybierz' && !spacja;
+  const rysuje = !trybBoisk && narzedzie !== 'wybierz' && !spacja;
   const podglad = start && kursor ? prostokat(start, kursor) : null;
 
   const zazn: ProstokatPlytek | null = zaznaczenie && zaznaczenie.rodzaj !== 'boisko'
     ? (zaznaczenie.rodzaj === 'obrys' ? projekt.obrys[zaznaczenie.i] : projekt.strefy[zaznaczenie.i]) ?? null
     : null;
-  const zaznBoisko = zaznaczenie?.rodzaj === 'boisko' ? boiska[zaznaczenie.i]?.geo.granica : undefined;
+  const przes = (b: { i: number }) => (ciag && ciag.i === b.i ? `translate(${ciag.dx2 / 2} ${ciag.dy2 / 2})` : undefined);
+  const zb = zaznaczenie?.rodzaj === 'boisko' ? boiska.find((b) => b.i === zaznaczenie.i) : undefined;
+  const zaznBoisko = zb?.geo.granica;
+  const trafione = (x: number, y: number) => {
+    for (let k = boiska.length - 1; k >= 0; k--) {
+      const g = boiska[k].geo.granica;
+      const xs = g.map((p) => p[0]), ys = g.map((p) => p[1]);
+      if (x >= Math.min(...xs) && x <= Math.max(...xs) && y >= Math.min(...ys) && y <= Math.max(...ys)) return boiska[k].i;
+    }
+    return null;
+  };
   const lw = SZEROKOSC_LINII / model.bokPlytkiCm; // szerokość linii w płytkach
   const pts = (p: Pkt[]) => p.map(([x, y]) => `${x},${y}`).join(' ');
 
@@ -102,12 +117,23 @@ export function Rzut({ projekt, siatka: s, katalog, model, narzedzie, pokazSiatk
     <>
     <svg
       ref={svg}
-      className={`rzut ${rysuje ? 'rysuje' : ''} ${chwyt ? 'chwyt' : ''}`}
+      className={`rzut ${rysuje ? 'rysuje' : ''} ${chwyt || ciag ? 'chwyt' : ''} ${trybBoisk && !spacja ? 'boiska' : ''}`}
       viewBox={`${vb.x} ${vb.y} ${vb.w} ${vb.h}`}
       preserveAspectRatio="xMidYMid meet"
       onWheel={(ev) => { const p = wPlytkach(ev as unknown as React.PointerEvent); powieksz(ev.deltaY > 0 ? 1.2 : 1 / 1.2, { x: p.fx, y: p.fy }); }}
       onPointerDown={(ev) => {
         (ev.target as Element).setPointerCapture?.(ev.pointerId);
+        if (trybBoisk && !spacja) {
+          const p = wPlytkach(ev);
+          // najpierw zaznaczone boisko (gdy boiska się nakładają), potem najwyższe trafione
+          const g = zb?.geo.granica;
+          const wZazn = g && p.fx >= Math.min(...g.map((q) => q[0])) && p.fx <= Math.max(...g.map((q) => q[0])) && p.fy >= Math.min(...g.map((q) => q[1])) && p.fy <= Math.max(...g.map((q) => q[1]));
+          const i = wZazn ? zb!.i : trafione(p.fx, p.fy);
+          onWybierzBoisko(i);
+          if (i !== null) setCiag({ i, sx: p.fx, sy: p.fy, dx2: 0, dy2: 0 });
+          else setChwyt({ cx: ev.clientX, cy: ev.clientY, vb });
+          return;
+        }
         if (!rysuje || spacja) { setStart(null); setChwyt({ cx: ev.clientX, cy: ev.clientY, vb }); return; }
         const p = wPlytkach(ev); setStart(p); setKursor(p);
       }}
@@ -118,11 +144,14 @@ export function Rzut({ projekt, siatka: s, katalog, model, narzedzie, pokazSiatk
           setWidok({ ...chwyt.vb, x: chwyt.vb.x - (ev.clientX - chwyt.cx) * skala, y: chwyt.vb.y - (ev.clientY - chwyt.cy) * skala });
           return;
         }
-        setKursor(wPlytkach(ev));
+        const p = wPlytkach(ev);
+        if (ciag) { setCiag({ ...ciag, dx2: Math.round((p.fx - ciag.sx) * 2), dy2: Math.round((p.fy - ciag.sy) * 2) }); return; }
+        setKursor(p);
       }}
       onPointerUp={() => {
         if (podglad && podglad.w > 0 && podglad.h > 0) onNarysuj(podglad);
-        setStart(null); setChwyt(null);
+        if (ciag && (ciag.dx2 || ciag.dy2)) onPrzesunBoisko(ciag.i, ciag.dx2, ciag.dy2);
+        setStart(null); setChwyt(null); setCiag(null);
       }}
       onPointerLeave={() => !start && setKursor(null)}
     >
@@ -148,10 +177,11 @@ export function Rzut({ projekt, siatka: s, katalog, model, narzedzie, pokazSiatk
         <rect x={s.x0} y={s.y0} width={s.w} height={s.h} fill="url(#siatka)" clipPath="url(#obrysClip)" pointerEvents="none" />
       )}
       <g pointerEvents="none" strokeLinecap="butt" strokeLinejoin="miter" fill="none">
-        {boiska.map((b, i) => (
-          <g key={i}>
+        {boiska.map((b) => (
+          <g key={b.i} transform={przes(b)}>
             {b.geo.linie.map((l, j) => {
               const P = l.zamknieta ? 'polygon' : 'polyline';
+              if (l.wypelniona) return <polygon key={j} points={pts(l.punkty)} fill={b.kolor} />;
               return <P key={j} points={pts(l.punkty)} stroke={b.kolor} strokeWidth={lw}
                 strokeDasharray={l.przerywana ? `${15 / model.bokPlytkiCm} ${15 / model.bokPlytkiCm}` : undefined} />;
             })}
@@ -165,9 +195,9 @@ export function Rzut({ projekt, siatka: s, katalog, model, narzedzie, pokazSiatk
           </g>
         ))}
       </g>
-      {zaznBoisko && (
-        <g pointerEvents="none">
-          <polygon points={pts(zaznBoisko)} className="zaznaczenieTlo" />
+      {zaznBoisko && zb && (
+        <g pointerEvents="none" transform={przes(zb)}>
+          <polygon points={pts(zaznBoisko)} className="zaznaczenieTlo slabe" />
           <polygon points={pts(zaznBoisko)} className="zaznaczenie" vectorEffect="non-scaling-stroke" />
         </g>
       )}

@@ -5,7 +5,7 @@ import { zestawienie as policzZestawienie } from '../calc/zestawienie';
 import { formatCm, tytulProjektu, wymiaryCalkowite, etykietaWymiaru } from '../calc/wymiary';
 import type { Boisko, OperacjaObrysu, Projekt, ProstokatPlytek, Strefa } from '../model/projekt';
 import { boiskoNaRysunku } from '../sporty/geometria';
-import { SPORTY, opisSportu, type SportId } from '../sporty/szablony';
+import { SLUPKI, SPORTY, opisSportu, type SportId } from '../sporty/szablony';
 import { nowyProjekt, wzorWarszawa } from '../wzory';
 import { ladujKatalog } from './ladujKatalog';
 import { Rzut, type Narzedzie } from './Rzut';
@@ -206,7 +206,7 @@ export function App() {
   const farby = [...katalog.farby, ...(projekt.farbyWlasne ?? [])];
   const farba = (id: string) => farby.find((f) => f.id === id) ?? { id, nazwa: id, ekran: '#ffffff' };
   const boiska = projekt.boiska ?? [];
-  const boiskaGeo = boiska.map((b) => (b.ukryte ? null : { geo: boiskoNaRysunku(b, model.bokPlytkiCm), kolor: farba(b.farba).ekran }));
+  const boiskaGeo = boiska.map((b) => (b.ukryte ? null : { geo: boiskoNaRysunku(b, model.bokPlytkiCm, 'siatka' in wynik ? wynik.siatka : undefined), kolor: farba(b.farba).ekran }));
   const zest = 'zest' in wynik ? wynik.zest : null;
   const wym = 'wym' in wynik ? wynik.wym : null;
   const glowny = projekt.obrys.find((o) => o.tryb === 'dodaj');
@@ -245,7 +245,7 @@ export function App() {
                 </select>
                 <button className="glowny" onClick={dodajBoisko}>Dodaj</button>
               </div>
-              <p className="maly">Boisko staje na środku zaznaczonego pola (np. pola gry z sekcji „Kolory płytek”), a gdy nic nie jest zaznaczone, na środku głównego prostokąta. Linie są dopasowane do siatki: każda leży na łączeniu albo na środku płytki. Zaznaczone boisko przesuwasz strzałkami o pół płytki (z Shift o 5 płytek).</p>
+              <p className="maly">Boisko staje na środku zaznaczonego pola (np. pola gry z sekcji „Kolory płytek”), a gdy nic nie jest zaznaczone, na środku głównego prostokąta. Linie są dopasowane do siatki: każda leży na łączeniu albo na środku płytki. Boisko łapiesz myszą i przeciągasz na miejsce; poprawki robisz polami x i y albo strzałkami (pół płytki, z Shift 5 płytek). Widok przesuwasz z przytrzymaną spacją. Linie, które wypadają przy granicy dwóch kolorów płytek, przechodzą dokładnie na tę granicę.</p>
               <p className="maly">{opisSportu(nowySport).przepisy}.</p>
             </section>
             <section>
@@ -290,13 +290,23 @@ export function App() {
                     </span>
                     {glowny && <button onClick={() => zmienBoisko(i, (q) => { q.x2 = 2 * glowny.x + glowny.w; q.y2 = 2 * glowny.y + glowny.h; })}>Na środek głównego prostokąta</button>}
                     <p className="maly">Środek {b.x2 % 2 === 0 ? 'na łączeniu płytek' : 'na środku płytki'} (x), {b.y2 % 2 === 0 ? 'na łączeniu płytek' : 'na środku płytki'} (y).</p>
-                    {op.zmiennyWymiar && (
+                    <span className="pola dwa">
+                      {b.sport === 'kosz' ? 'szer. [cm]' : 'dł. [cm]'}<input type="number" step={1} value={b.sport === 'kosz' ? b.szerokosc ?? op.szerokosc : b.dlugosc ?? op.dlugosc}
+                        onChange={(e) => e.target.value !== '' && zmienBoisko(i, (q) => { const v = Number(e.target.value); if (q.sport === 'kosz') q.szerokosc = v === op.szerokosc ? undefined : v; else q.dlugosc = v === op.dlugosc ? undefined : v; })} />
+                      {b.sport === 'kosz' ? 'boczne [cm]' : 'szer. [cm]'}<input type="number" step={1} min={0} value={b.sport === 'kosz' ? b.dlugosc ?? op.dlugosc : b.szerokosc ?? op.szerokosc}
+                        onChange={(e) => e.target.value !== '' && zmienBoisko(i, (q) => { const v = Number(e.target.value); if (q.sport === 'kosz') q.dlugosc = v === op.dlugosc ? undefined : v; else q.szerokosc = v === op.szerokosc ? undefined : v; })} />
+                    </span>
+                    {b.sport === 'kosz' && <p className="maly">Szerokość = długość linii końcowej (proste łuku 0,90 m od jej końców). „Boczne” = długość linii bocznych od linii końcowej, 0 = bez linii bocznych.</p>}
+                    {SLUPKI[b.sport] !== undefined && (
                       <span className="pola dwa">
-                        dł. [cm]<input type="number" step={1} placeholder={String(op.dlugosc)} value={b.dlugosc ?? ''} onChange={(e) => zmienBoisko(i, (q) => (q.dlugosc = e.target.value === '' ? undefined : Number(e.target.value)))} />
-                        szer. [cm]<input type="number" step={1} placeholder={String(op.szerokosc)} value={b.szerokosc ?? ''} onChange={(e) => zmienBoisko(i, (q) => (q.szerokosc = e.target.value === '' ? undefined : Number(e.target.value)))} />
+                        słupki od linii [cm]<input type="number" step={1} value={b.slupki ?? SLUPKI[b.sport]}
+                          onChange={(e) => e.target.value !== '' && zmienBoisko(i, (q) => { const v = Number(e.target.value); q.slupki = v === SLUPKI[q.sport] ? undefined : v; })} />
                       </span>
                     )}
-                    {op.zmiennyWymiar && (b.dlugosc || b.szerokosc) && <p className="maly">Zmniejszone boisko: na razie skracane są tylko linie zewnętrzne, pole pod koszem i łuki zostają wg przepisów (czekamy na zasadę zmniejszania).</p>}
+                    {(b.dlugosc !== undefined || b.szerokosc !== undefined || b.slupki !== undefined) && (
+                      <button onClick={() => zmienBoisko(i, (q) => { delete q.dlugosc; delete q.szerokosc; delete q.slupki; })}>Wymiary wg przepisów</button>
+                    )}
+                    {b.sport !== 'kosz' && (b.dlugosc !== undefined || b.szerokosc !== undefined) && <p className="maly">Zmniejszone boisko: na razie skracane są tylko linie zewnętrzne, pole pod koszem i łuki zostają wg przepisów (czekamy na zasadę zmniejszania).</p>}
                   </div>
                 );
               })}
@@ -388,8 +398,11 @@ export function App() {
       <main>
         {'siatka' in wynik && wynik.siatka ? (
           <Rzut projekt={projekt} siatka={wynik.siatka} katalog={katalog} model={model} narzedzie={narzedzie}
-            pokazSiatke={pokazSiatke} spacja={spacja} zaznaczenie={zazn && zazn.rodzaj === 'boisko' ? { rodzaj: 'boisko', i: boiskaGeo.slice(0, zazn.i).filter(Boolean).length } : zazn}
-            boiska={boiskaGeo.filter((b): b is NonNullable<typeof b> => !!b)} onNarysuj={narysuj} />
+            pokazSiatke={pokazSiatke} spacja={spacja} zaznaczenie={zazn}
+            boiska={boiskaGeo.flatMap((b, i) => (b ? [{ ...b, i }] : []))} trybBoisk={zakladka === 'boiska'}
+            onWybierzBoisko={(i) => setZazn(i === null ? null : { rodzaj: 'boisko', i })}
+            onPrzesunBoisko={(i, dx2, dy2) => zmienBoisko(i, (q) => { q.x2 += dx2; q.y2 += dy2; })}
+            onNarysuj={narysuj} />
         ) : <div className="komunikat">{'blad' in wynik ? wynik.blad : ''}</div>}
       </main>
 
