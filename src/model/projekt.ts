@@ -12,6 +12,8 @@ export interface ProstokatPlytek {
  *  Pierwsza operacja „dodaj” to główny prostokąt boiska (z niego liczony jest wymiar w tytule). */
 export interface OperacjaObrysu extends ProstokatPlytek {
   tryb: 'dodaj' | 'odejmij';
+  /** Kolor płytek dodanego pola (np. występu). Brak = kolor tła. Główny prostokąt ma zawsze kolor tła. */
+  indeks?: string;
 }
 
 /** Strefa koloru: prostokąt płytek w jednym kolorze. Późniejsze strefy przykrywają wcześniejsze. */

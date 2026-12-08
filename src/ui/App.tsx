@@ -28,7 +28,7 @@ function Liczba({ v, on, min }: { v: number; on: (n: number) => void; min?: numb
 
 function PolaProstokata<T extends ProstokatPlytek>({ r, upd }: { r: T; upd: (f: (r: T) => void) => void }) {
   return (
-    <span className="pola" onClick={(e) => e.stopPropagation()}>
+    <span className="pola">
       x<Liczba v={r.x} on={(n) => upd((q) => (q.x = n))} /> y<Liczba v={r.y} on={(n) => upd((q) => (q.y = n))} />
       szer.<Liczba v={r.w} min={1} on={(n) => upd((q) => (q.w = n))} /> wys.<Liczba v={r.h} min={1} on={(n) => upd((q) => (q.h = n))} />
     </span>
@@ -45,6 +45,17 @@ export function App() {
   const [pokazSiatke, setPokazSiatke] = useState(true);
   const [zazn, setZazn] = useState<Zazn>(null);
   const [komunikat, setKomunikat] = useState<string | null>(null);
+  const [spacja, setSpacja] = useState(false);
+
+  // Przytrzymanie spacji włącza przesuwanie widoku (jak w Photoshopie).
+  useEffect(() => {
+    const wPolu = (e: KeyboardEvent) => ['INPUT', 'SELECT', 'TEXTAREA'].includes((e.target as HTMLElement).tagName);
+    const dol = (e: KeyboardEvent) => { if (e.code === 'Space' && !wPolu(e)) { e.preventDefault(); setSpacja(true); } };
+    const gora = (e: KeyboardEvent) => { if (e.code === 'Space') setSpacja(false); };
+    const blur = () => setSpacja(false);
+    window.addEventListener('keydown', dol); window.addEventListener('keyup', gora); window.addEventListener('blur', blur);
+    return () => { window.removeEventListener('keydown', dol); window.removeEventListener('keyup', gora); window.removeEventListener('blur', blur); };
+  }, []);
 
   useEffect(() => { ladujKatalog().then(setKatalog, (e) => setBlad(String(e))); }, []);
 
@@ -101,6 +112,7 @@ export function App() {
     p.modelId = id;
     p.kolorTla = zamien(p.kolorTla);
     p.strefy.forEach((s) => (s.indeks = zamien(s.indeks)));
+    p.obrys.forEach((o) => { if (o.indeks) o.indeks = zamien(o.indeks); });
     return p;
   });
 
@@ -142,7 +154,7 @@ export function App() {
     return k.ral ? `${k.kolor} RAL ${k.ral}` : k.kolor;
   };
   const ekran = (ind: string) => projekt.koloryWlasne?.[ind]?.ekran ?? katalog.kolory.find((k) => k.indeks === ind)?.ekran ?? '#ccc';
-  const naZamowienie = [...new Set([projekt.kolorTla, ...projekt.strefy.map((s) => s.indeks)])]
+  const naZamowienie = [...new Set([projekt.kolorTla, ...projekt.obrys.flatMap((o) => (o.indeks ? [o.indeks] : [])), ...projekt.strefy.map((s) => s.indeks)])]
     .filter((ind) => katalog.kolory.find((k) => k.indeks === ind)?.naZamowienie);
 
   const wyborKoloru = (value: string, onChange: (v: string) => void) => (
@@ -185,7 +197,7 @@ export function App() {
               {katalog.modele.map((m) => <option key={m.id} value={m.id}>{m.nazwa} ({m.bokPlytkiCm.toString().replace('.', ',')} cm)</option>)}
             </select>
           </label>
-          <label className="wiersz">Kolor tła
+          <label className="wiersz" title="Kolor głównego prostokąta i pól bez własnego koloru">Kolor tła
             {wyborKoloru(projekt.kolorTla, (v) => zmien((p) => ((p.kolorTla = v), p)))}
           </label>
           {naZamowienie.map((ind) => {
@@ -213,15 +225,15 @@ export function App() {
           {narzedzie === 'strefa' && (
             <label className="wiersz">Kolor strefy {wyborKoloru(kolorStrefy, setKolorStrefy)}</label>
           )}
-          <p className="maly">{NARZEDZIA.find((n) => n.id === narzedzie)!.opis}. Wszystko przyciąga się do całych płytek.</p>
+          <p className="maly">{NARZEDZIA.find((n) => n.id === narzedzie)!.opis}. Wszystko przyciąga się do całych płytek. Przytrzymaj spację, żeby przesuwać widok.</p>
           <label className="wiersz przelacznik"><input type="checkbox" checked={pokazSiatke} onChange={(e) => setPokazSiatke(e.target.checked)} /> Pokaż siatkę płytek</label>
         </section>
 
         <section>
-          <h3>Obrys</h3>
-          <p className="maly">Pierwszy prostokąt to główne boisko (z niego liczony jest tytuł). Kolejne dodają lub odejmują płytki.</p>
+          <h3>Obrys nawierzchni</h3>
+          <p className="maly">Kształt nawierzchni, czyli gdzie leżą płytki. Pierwszy prostokąt to główne boisko (z niego liczony jest tytuł). Kolejne dodają płytki (występy) albo je odejmują. Kolory ustawiasz w sekcji „Kolory płytek”.</p>
           {projekt.obrys.map((o, i) => (
-            <div key={i} className={`element ${zazn?.rodzaj === 'obrys' && zazn.i === i ? 'wybrany' : ''}`} onClick={() => setZazn({ rodzaj: 'obrys', i })}>
+            <div key={i} className={`element ${zazn?.rodzaj === 'obrys' && zazn.i === i ? 'wybrany' : ''}`} onClick={() => setZazn({ rodzaj: 'obrys', i })} onFocus={() => setZazn({ rodzaj: 'obrys', i })}>
               <div className="naglowek">
                 <b>{o === glowny ? 'Główny prostokąt' : o.tryb === 'dodaj' ? 'Dodaj' : 'Odejmij'}</b>
                 <span className="maly">{o.w}×{o.h}</span>
@@ -233,11 +245,17 @@ export function App() {
         </section>
 
         <section>
-          <h3>Strefy kolorów</h3>
-          <p className="maly">Późniejsza strefa przykrywa wcześniejszą.</p>
-          {projekt.strefy.length === 0 && <p className="maly">Brak stref – całe boisko w kolorze tła.</p>}
+          <h3>Kolory płytek</h3>
+          <p className="maly">Główny prostokąt ma kolor tła (sekcja „Płytki”). Pola dodane w obrysie mają tu swój kolor; ich wymiar zmieniasz w obrysie. Strefy (pola gry, pasy, pola trzech sekund) leżą na wierzchu, późniejsza przykrywa wcześniejszą.</p>
+          {projekt.obrys.map((o, i) => o.tryb !== 'dodaj' || o === glowny ? null : (
+            <div key={`o${i}`} className={`element wystep ${zazn?.rodzaj === 'obrys' && zazn.i === i ? 'wybrany' : ''}`} onClick={() => setZazn({ rodzaj: 'obrys', i })} onFocus={() => setZazn({ rodzaj: 'obrys', i })}>
+              <div className="naglowek"><b>Pole z obrysu</b><span className="maly">{o.w}×{o.h}, x {o.x}, y {o.y}</span></div>
+              {wyborKoloru(o.indeks ?? projekt.kolorTla, (v) => zmien((p) => ((p.obrys[i].indeks = v), p)))}
+            </div>
+          ))}
+          {projekt.strefy.length === 0 && <p className="maly">Brak stref – pola w swoich kolorach z obrysu.</p>}
           {projekt.strefy.map((s, i) => (
-            <div key={i} className={`element ${zazn?.rodzaj === 'strefa' && zazn.i === i ? 'wybrany' : ''}`} onClick={() => setZazn({ rodzaj: 'strefa', i })}>
+            <div key={i} className={`element ${zazn?.rodzaj === 'strefa' && zazn.i === i ? 'wybrany' : ''}`} onClick={() => setZazn({ rodzaj: 'strefa', i })} onFocus={() => setZazn({ rodzaj: 'strefa', i })}>
               <div className="naglowek">
                 <input className="opis" placeholder="opis strefy" value={s.opis ?? ''} onChange={(e) => zmien((p) => ((p.strefy[i].opis = e.target.value), p))} />
                 <span className="maly">{s.w}×{s.h}</span>
@@ -255,7 +273,7 @@ export function App() {
       <main>
         {'siatka' in wynik && wynik.siatka ? (
           <Rzut projekt={projekt} siatka={wynik.siatka} katalog={katalog} model={model} narzedzie={narzedzie}
-            pokazSiatke={pokazSiatke} zaznaczenie={zazn} onNarysuj={narysuj} />
+            pokazSiatke={pokazSiatke} spacja={spacja} zaznaczenie={zazn} onNarysuj={narysuj} />
         ) : <div className="komunikat">{'blad' in wynik ? wynik.blad : ''}</div>}
       </main>
 

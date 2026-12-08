@@ -40,10 +40,17 @@ export function zbudujSiatke(p: Projekt): Siatka {
         komorki[i] = v(komorki[i]);
       }
   };
-  for (const o of p.obrys) zapisz(o, () => (o.tryb === 'dodaj' ? 0 : -1));
+  const nr = (indeks: string) => {
+    let k = indeksy.indexOf(indeks);
+    if (k < 0) k = indeksy.push(indeks) - 1;
+    return k;
+  };
+  for (const o of p.obrys) {
+    const k = o.tryb === 'dodaj' ? nr(o.indeks ?? p.kolorTla) : -1;
+    zapisz(o, () => k);
+  }
   for (const s of p.strefy as Strefa[]) {
-    let k = indeksy.indexOf(s.indeks);
-    if (k < 0) k = indeksy.push(s.indeks) - 1;
+    const k = nr(s.indeks);
     zapisz(s, (stara) => (stara < 0 ? -1 : k)); // strefa nie wychodzi poza obrys
   }
   return { x0: g.x0, y0: g.y0, w, h, komorki, indeksy };

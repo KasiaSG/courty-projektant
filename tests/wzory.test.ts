@@ -98,3 +98,14 @@ describe('kolor na zamówienie i Flex', () => {
     expect(z.pozycje.map((p) => p.indeks)).toContain('M-20-290-005');
   });
 });
+
+describe('pole dodane w obrysie', () => {
+  it('ma własny kolor, a strefy leżą na wierzchu', () => {
+    const p = prost(10, 10, SZARY);
+    p.obrys.push({ tryb: 'dodaj', x: 10, y: 0, w: 3, h: 4, indeks: NIEB });
+    p.strefy.push({ x: 11, y: 0, w: 1, h: 1, indeks: SZAFIR });
+    const z = zestawienie(p, katalog);
+    const il = (ind: string) => z.pozycje.find((q) => q.indeks === ind)?.ilosc;
+    expect([il(SZARY), il(NIEB), il(SZAFIR)]).toEqual([100, 11, 1]);
+  });
+});

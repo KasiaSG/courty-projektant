@@ -13,13 +13,14 @@ interface Props {
   model: ModelPlytki;
   narzedzie: Narzedzie;
   pokazSiatke: boolean;
+  spacja: boolean; // przytrzymana spacja = przesuwanie widoku (jak w Photoshopie)
   zaznaczenie: { rodzaj: 'obrys' | 'strefa'; i: number } | null;
   onNarysuj: (r: ProstokatPlytek) => void;
 }
 
 const GRAFIT = '#4A5052';
 
-export function Rzut({ projekt, siatka: s, katalog, model, narzedzie, pokazSiatke, zaznaczenie, onNarysuj }: Props) {
+export function Rzut({ projekt, siatka: s, katalog, model, narzedzie, pokazSiatke, spacja, zaznaczenie, onNarysuj }: Props) {
   const svg = useRef<SVGSVGElement>(null);
   const [start, setStart] = useState<{ x: number; y: number } | null>(null);
   const [kursor, setKursor] = useState<{ x: number; y: number } | null>(null);
@@ -84,7 +85,7 @@ export function Rzut({ projekt, siatka: s, katalog, model, narzedzie, pokazSiatk
   const prostokat = (a: { x: number; y: number }, b: { x: number; y: number }): ProstokatPlytek => ({
     x: Math.min(a.x, b.x), y: Math.min(a.y, b.y), w: Math.abs(a.x - b.x), h: Math.abs(a.y - b.y),
   });
-  const rysuje = narzedzie !== 'wybierz';
+  const rysuje = narzedzie !== 'wybierz' && !spacja;
   const podglad = start && kursor ? prostokat(start, kursor) : null;
 
   const zazn: ProstokatPlytek | null = zaznaczenie
@@ -95,13 +96,13 @@ export function Rzut({ projekt, siatka: s, katalog, model, narzedzie, pokazSiatk
     <>
     <svg
       ref={svg}
-      className={`rzut ${rysuje ? 'rysuje' : ''}`}
+      className={`rzut ${rysuje ? 'rysuje' : ''} ${chwyt ? 'chwyt' : ''}`}
       viewBox={`${vb.x} ${vb.y} ${vb.w} ${vb.h}`}
       preserveAspectRatio="xMidYMid meet"
       onWheel={(ev) => { const p = wPlytkach(ev as unknown as React.PointerEvent); powieksz(ev.deltaY > 0 ? 1.2 : 1 / 1.2, { x: p.fx, y: p.fy }); }}
       onPointerDown={(ev) => {
         (ev.target as Element).setPointerCapture?.(ev.pointerId);
-        if (!rysuje) { setChwyt({ cx: ev.clientX, cy: ev.clientY, vb }); return; }
+        if (!rysuje || spacja) { setStart(null); setChwyt({ cx: ev.clientX, cy: ev.clientY, vb }); return; }
         const p = wPlytkach(ev); setStart(p); setKursor(p);
       }}
       onPointerMove={(ev) => {
@@ -138,7 +139,10 @@ export function Rzut({ projekt, siatka: s, katalog, model, narzedzie, pokazSiatk
         <rect x={s.x0} y={s.y0} width={s.w} height={s.h} fill="url(#siatka)" clipPath="url(#obrysClip)" pointerEvents="none" />
       )}
       {zazn && (
-        <rect x={zazn.x} y={zazn.y} width={zazn.w} height={zazn.h} className="zaznaczenie" />
+        <g pointerEvents="none">
+          <rect x={zazn.x} y={zazn.y} width={zazn.w} height={zazn.h} className="zaznaczenieTlo" />
+          <rect x={zazn.x} y={zazn.y} width={zazn.w} height={zazn.h} className="zaznaczenie" vectorEffect="non-scaling-stroke" />
+        </g>
       )}
       {podglad && (
         <g pointerEvents="none">
