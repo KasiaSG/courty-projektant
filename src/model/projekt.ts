@@ -1,0 +1,29 @@
+// Model projektu. Wszystkie położenia i rozmiary w całych płytkach.
+// Oś x w prawo, oś y w dół, (0,0) = lewy górny róg siatki.
+
+export interface ProstokatPlytek {
+  x: number;
+  y: number;
+  w: number; // liczba płytek w poziomie
+  h: number; // liczba płytek w pionie
+}
+
+/** Obrys budujemy kolejnymi operacjami: dodaj prostokąt / odejmij prostokąt. */
+export interface OperacjaObrysu extends ProstokatPlytek {
+  tryb: 'dodaj' | 'odejmij';
+}
+
+/** Strefa koloru: prostokąt płytek w jednym kolorze. Późniejsze strefy przykrywają wcześniejsze. */
+export interface Strefa extends ProstokatPlytek {
+  indeks: string; // indeks magazynowy koloru płytki
+  opis?: string; // np. „pole gry”, „pole trzech sekund”
+}
+
+export interface Projekt {
+  modelId: string;
+  kolorTla: string; // indeks koloru płytek poza strefami
+  obrys: OperacjaObrysu[];
+  strefy: Strefa[];
+  /** Dla indeksów „na zamówienie”: kolor wpisany przez projektanta. */
+  koloryWlasne?: Record<string, { kolor: string; ral: string | null; ekran: string }>;
+}

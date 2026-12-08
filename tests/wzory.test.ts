@@ -1,0 +1,113 @@
+import { readFileSync } from 'node:fs';
+import { describe, expect, it } from 'vitest';
+import { zbudujKatalog, kolorySerii, type Konfiguracja } from '../src/catalog/katalog';
+import { wczytajListeZasobow } from '../src/catalog/xlsx';
+import { zestawienie } from '../src/calc/zestawienie';
+import { zbudujSiatke } from '../src/calc/siatka';
+import { etykietaWymiaru, wymiarTytulu, wymiaryCalkowite } from '../src/calc/wymiary';
+import type { Projekt } from '../src/model/projekt';
+
+const buf = (p: string) => {
+  const b = readFileSync(p);
+  return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) as ArrayBuffer;
+};
+const konf = JSON.parse(readFileSync('dane/konfiguracja.json', 'utf8')) as Konfiguracja;
+const katalog = zbudujKatalog(
+  await wczytajListeZasobow(buf('dane/Płytki - indeksy.xlsx')),
+  await wczytajListeZasobow(buf('dane/Obrzeża - indeksy.xlsx')),
+  konf,
+);
+const C2 = katalog.modele.find((m) => m.id === 'C2')!;
+const SZAFIR = 'M-20-270-012', SZARY = 'M-20-270-010', NIEB = 'M-20-270-005';
+const prost = (w: number, h: number, kolor: string): Projekt => ({
+  modelId: 'C2', kolorTla: kolor, obrys: [{ tryb: 'dodaj', x: 0, y: 0, w, h }], strefy: [],
+});
+
+// Wzór główny: 135×121 + występ dolny 93×5 (po 21 płytek z boków) + występ prawy 5×10 (4 płytki od góry).
+const warszawa: Projekt = {
+  modelId: 'C2',
+  kolorTla: SZAFIR,
+  obrys: [
+    { tryb: 'dodaj', x: 0, y: 0, w: 135, h: 121 },
+    { tryb: 'dodaj', x: 21, y: 121, w: 93, h: 5 },
+    { tryb: 'dodaj', x: 135, y: 4, w: 5, h: 10 },
+  ],
+  strefy: [
+    { x: 4, y: 6, w: 59, h: 109, indeks: SZARY, opis: 'pole gry 1' },
+    { x: 72, y: 6, w: 59, h: 109, indeks: SZARY, opis: 'pole gry 2' },
+    { x: 24, y: 6, w: 19, h: 22, indeks: NIEB }, { x: 24, y: 93, w: 19, h: 22, indeks: NIEB },
+    { x: 92, y: 6, w: 19, h: 22, indeks: NIEB }, { x: 92, y: 93, w: 19, h: 22, indeks: NIEB },
+  ],
+};
+
+describe('katalog', () => {
+  it('ma kolory wszystkich modeli i pomija Courty 3, Flex 4 i M-20-260-018', () => {
+    expect(katalog.ostrzezenia).toEqual([]);
+    expect(kolorySerii(katalog, 'C1')).toHaveLength(10);
+    expect(kolorySerii(katalog, 'C2')).toHaveLength(19);
+    expect(kolorySerii(katalog, 'CF')).toHaveLength(4);
+    expect(kolorySerii(katalog, 'CB')).toHaveLength(1);
+    expect(katalog.kolory.some((k) => /^M-20-(280|300)-/.test(k.indeks) || k.indeks === 'M-20-260-018')).toBe(false);
+  });
+});
+
+describe('wzór Warszawa', () => {
+  const z = zestawienie(warszawa, katalog);
+  const ilosc = (ind: string) => z.pozycje.find((p) => p.indeks === ind)!.ilosc;
+  it('zestawienie jak na arkuszu', () => {
+    expect(z.plytkiRazem).toBe(16850);
+    expect(ilosc(NIEB)).toBe(1672);
+    expect(ilosc(SZARY)).toBe(11190);
+    expect(ilosc(SZAFIR)).toBe(3988);
+    expect(z.ilosci.obrzeza).toBe(532);
+    expect(ilosc('M-20-260-009')).toBe(266);
+    expect(ilosc('M-20-260-008')).toBe(266);
+    expect(ilosc('M-20-260-010')).toBe(8);
+    expect(z.ilosci.narozaWklesle).toBe(4);
+    expect(z.ostrzezenia).toEqual([]);
+  });
+  it('nazwy do Excela', () => {
+    expect(z.pozycje.find((p) => p.indeks === SZARY)!.nazwa).toBe('Courty 2 szary RAL 7040');
+    expect(z.pozycje.find((p) => p.indeks === 'M-20-260-009')!.nazwa).toBe('Obrzeże męskie Courty 2 grafitowe');
+    expect(z.pozycje.find((p) => p.indeks === 'M-20-260-010')!.nazwa).toBe('Narożnik Courty 2 grafitowy');
+  });
+  it('wymiary', () => {
+    expect(etykietaWymiaru(59, C2)).toBe('1511,58 [59-szt.C2]');
+    expect(etykietaWymiaru(135, C2)).toBe('3458,70 [135-szt.C2]');
+    const w = wymiaryCalkowite(zbudujSiatke({ ...warszawa, obrys: [warszawa.obrys[0], warszawa.obrys[1]] }), C2);
+    expect(w.zObrzezemCm).toEqual({ x: 3468.7, y: 3238.12 }); // 32,38 m jak w specyfikacji
+  });
+});
+
+describe('pozostałe wzory', () => {
+  it('Przemyśl 77×42', () => {
+    const z = zestawienie(prost(77, 42, 'M-20-270-004'), katalog);
+    expect([z.plytkiRazem, z.ilosci.obrzeza, z.ilosci.narozniki]).toEqual([3234, 238, 4]);
+    const w = wymiaryCalkowite(zbudujSiatke(prost(77, 42, 'M-20-270-004')), C2);
+    expect(w.zObrzezemCm).toEqual({ x: 1982.74, y: 1086.04 });
+    expect(wymiarTytulu(w.zObrzezemCm.x, w.zObrzezemCm.y, 'metr')).toBe('20x11');
+  });
+  it('Białoruś 109×58', () => {
+    const z = zestawienie(prost(109, 58, 'M-20-270-003'), katalog);
+    expect([z.plytkiRazem, z.ilosci.obrzeza, z.ilosci.narozniki]).toEqual([6322, 334, 4]);
+  });
+  it('Żyrardów 132×80', () => {
+    const z = zestawienie(prost(132, 80, NIEB), katalog);
+    expect([z.plytkiRazem, z.ilosci.obrzeza, z.ilosci.narozniki]).toEqual([10560, 424, 4]);
+    const w = wymiaryCalkowite(zbudujSiatke(prost(132, 80, NIEB)), C2);
+    expect(wymiarTytulu(w.zObrzezemCm.x, w.zObrzezemCm.y, '10cm')).toBe('33.9x20.6');
+  });
+});
+
+describe('kolor na zamówienie i Flex', () => {
+  it('nazwa koloru na zamówienie', () => {
+    const p = prost(10, 10, 'M-20-270-017');
+    p.koloryWlasne = { 'M-20-270-017': { kolor: 'zielony butelkowy', ral: '6007', ekran: '#343B29' } };
+    expect(zestawienie(p, katalog).pozycje[0].nazwa).toBe('Courty 2 zielony butelkowy RAL 6007 (na zamówienie)');
+  });
+  it('Flex: sama nazwa koloru, własne obrzeża', () => {
+    const z = zestawienie({ ...prost(10, 10, 'M-20-290-001'), modelId: 'CF' }, katalog);
+    expect(z.pozycje[0].nazwa).toBe('Courty Flex niebieski');
+    expect(z.pozycje.map((p) => p.indeks)).toContain('M-20-290-005');
+  });
+});

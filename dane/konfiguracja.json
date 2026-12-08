@@ -1,0 +1,56 @@
+{
+  "_opis": "Konfiguracja katalogu. Indeksy i nazwy magazynowe pochodzą z plików xlsx w folderze dane. Tutaj: modele płytek, pomijane indeksy, nazwy kolorów do arkusza i Excela, kolory ekranowe (tylko do rysunku, przybliżenia RAL), farby linii. Nowy kolor płytki: dopisz wiersz w xlsx i wpis w 'kolory'. Brak wpisu = kolor dostępny, z nazwą wyciętą z xlsx i szarym kolorem ekranowym (aplikacja pokaże ostrzeżenie).",
+  "modele": [
+    { "id": "C1", "nazwa": "Courty 1", "skrot": "C1", "bokPlytkiCm": 25.62, "obrzezeCm": 5, "prefiksIndeksu": "M-20-260-", "obrzezeMeskie": "M-20-260-009", "obrzezeZenskie": "M-20-260-008", "naroznik": "M-20-260-010" },
+    { "id": "C2", "nazwa": "Courty 2", "skrot": "C2", "bokPlytkiCm": 25.62, "obrzezeCm": 5, "prefiksIndeksu": "M-20-270-", "obrzezeMeskie": "M-20-260-009", "obrzezeZenskie": "M-20-260-008", "naroznik": "M-20-260-010" },
+    { "id": "CF", "nazwa": "Courty Flex", "skrot": "CF", "bokPlytkiCm": 30.55, "obrzezeCm": 8, "prefiksIndeksu": "M-20-290-", "obrzezeMeskie": "M-20-290-003", "obrzezeZenskie": "M-20-290-004", "naroznik": "M-20-290-005", "nazwaBezRal": true },
+    { "id": "CB", "nazwa": "Courty Basic", "skrot": "CB", "bokPlytkiCm": 32.86, "obrzezeCm": 5, "prefiksIndeksu": "M-20-250-", "obrzezeMeskie": "M-20-240-002", "obrzezeZenskie": "M-20-240-001", "naroznik": "M-20-240-003" }
+  ],
+  "kolorObrzezy": "grafitowy",
+  "pomijaneIndeksy": ["M-20-260-018"],
+  "pomijanePrefiksy": ["M-20-280-", "M-20-300-"],
+  "indeksyNaZamowienie": ["M-20-260-016", "M-20-270-017"],
+  "kolory": {
+    "M-20-250-001": { "kolor": "pomarańczowy", "ral": "2003", "ekran": "#F67828" },
+
+    "M-20-260-001": { "kolor": "niebieski", "ral": "5015", "ekran": "#2874B2" },
+    "M-20-260-002": { "kolor": "czerwony", "ral": "3018", "ekran": "#C63F4A" },
+    "M-20-260-003": { "kolor": "ceglasty", "ral": "8004", "ekran": "#8F4E35" },
+    "M-20-260-004": { "kolor": "ciemny zielony", "ral": "6005", "ekran": "#0F4336" },
+    "M-20-260-005": { "kolor": "zielony średni", "ral": "6011", "ekran": "#5A6F45" },
+    "M-20-260-013": { "kolor": "niebieski szafirowy", "ral": "5003", "ekran": "#1F3A5F" },
+    "M-20-260-014": { "kolor": "pomarańczowy", "ral": "2003", "ekran": "#F67828" },
+    "M-20-260-015": { "kolor": "szary", "ral": "7040", "ekran": "#9DA3A6" },
+    "M-20-260-017": { "kolor": "biały", "ral": null, "ekran": "#F4F4F0" },
+
+    "M-20-270-001": { "kolor": "ceglasty (miedziany)", "ral": "8004", "ekran": "#8F4E35" },
+    "M-20-270-002": { "kolor": "czerwony", "ral": "3018", "ekran": "#C63F4A" },
+    "M-20-270-003": { "kolor": "zielony średni", "ral": "6011", "ekran": "#5A6F45" },
+    "M-20-270-004": { "kolor": "ciemny zielony", "ral": "6005", "ekran": "#0F4336" },
+    "M-20-270-005": { "kolor": "niebieski", "ral": "5015", "ekran": "#2874B2" },
+    "M-20-270-006": { "kolor": "zielony jasny", "ral": "6018", "ekran": "#4F9E3A" },
+    "M-20-270-008": { "kolor": "żółty", "ral": "1003", "ekran": "#F9A900" },
+    "M-20-270-009": { "kolor": "pomarańczowy", "ral": "2003", "ekran": "#F67828" },
+    "M-20-270-010": { "kolor": "szary", "ral": "7040", "ekran": "#9DA3A6" },
+    "M-20-270-011": { "kolor": "niebieski pastelowy", "ral": "5024", "ekran": "#5D9BB3" },
+    "M-20-270-012": { "kolor": "niebieski szafirowy", "ral": "5003", "ekran": "#1F3A5F" },
+    "M-20-270-013": { "kolor": "grafit", "ral": "7024", "ekran": "#474A50" },
+    "M-20-270-014": { "kolor": "szary ciemny", "ral": "7043", "ekran": "#4F5250" },
+    "M-20-270-015": { "kolor": "czarny", "ral": "9005", "ekran": "#0E0E10" },
+    "M-20-270-016": { "kolor": "turkusowy morski", "ral": "5021", "ekran": "#07737A" },
+    "M-20-270-018": { "kolor": "niebieski turkusowy", "ral": "5018", "ekran": "#058B8C" },
+    "M-20-270-019": { "kolor": "czerwony", "ral": "3003", "ekran": "#9B1B30" },
+    "M-20-270-020": { "kolor": "różowy", "ral": "3015", "ekran": "#D8A0A6" },
+
+    "M-20-290-001": { "kolor": "niebieski", "ral": null, "ekran": "#2874B2", "_uwaga": "kolor ekranowy do potwierdzenia przez Kasię" },
+    "M-20-290-002": { "kolor": "szary", "ral": null, "ekran": "#9DA3A6", "_uwaga": "kolor ekranowy do potwierdzenia przez Kasię" },
+    "M-20-290-006": { "kolor": "zielony", "ral": null, "ekran": "#4F9E3A", "_uwaga": "kolor ekranowy do potwierdzenia przez Kasię" },
+    "M-20-290-007": { "kolor": "pomarańczowy", "ral": null, "ekran": "#F67828", "_uwaga": "kolor ekranowy do potwierdzenia przez Kasię" }
+  },
+  "farby": [
+    { "id": "bialy", "nazwa": "biały", "ekran": "#FFFFFF" },
+    { "id": "zolty", "nazwa": "żółty", "ekran": "#F5D000" },
+    { "id": "czerwony", "nazwa": "czerwony", "ekran": "#D0202A" },
+    { "id": "czarny", "nazwa": "czarny", "ekran": "#111111" }
+  ]
+}
