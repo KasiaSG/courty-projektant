@@ -44,6 +44,7 @@ export function App() {
   const [kolorStrefy, setKolorStrefy] = useState('M-20-270-005');
   const [pokazSiatke, setPokazSiatke] = useState(true);
   const [zazn, setZazn] = useState<Zazn>(null);
+  const [komunikat, setKomunikat] = useState<string | null>(null);
 
   useEffect(() => { ladujKatalog().then(setKatalog, (e) => setBlad(String(e))); }, []);
 
@@ -118,7 +119,7 @@ export function App() {
       if (!Array.isArray(p.obrys) || !Array.isArray(p.strefy)) throw new Error('to nie jest plik projektu boiska');
       zmien(() => p);
       setZazn(null);
-    } catch (e) { alert(`Nie udało się otworzyć pliku: ${e instanceof Error ? e.message : e}`); }
+    } catch (e) { setKomunikat(`Nie udało się otworzyć pliku: ${e instanceof Error ? e.message : e}`); }
   };
 
   const kolorNazwa = (ind: string) => {
@@ -151,6 +152,7 @@ export function App() {
         <div className="tytul">
           {model.nazwa} · Plan boiska {tytulProjektu(projekt.obrys, model)}
         </div>
+        {komunikat && <div className="ostrzezenie" onClick={() => setKomunikat(null)}>⚠ {komunikat}</div>}
         <div className="akcje">
           <button onClick={cofnij} disabled={poz === 0} title="Ctrl+Z">Cofnij</button>
           <button onClick={ponow} disabled={poz >= historia.length - 1} title="Ctrl+Y">Ponów</button>
