@@ -13,7 +13,7 @@ Nowy kolor płytki: dopisz wiersz w pliku z indeksami i wpis w `kolory` w konfig
 ## Stan
 - [x] Katalog materiałów
 - [x] Silnik obliczeń: siatka, zestawienie, obrzeża, narożniki, wymiary (testy na wzorach Warszawa, Przemyśl, Białoruś, Żyrardów)
-- [ ] Edytor obrysu i stref
+- [x] Edytor obrysu i stref (rysowanie, edycja liczbowa, zestawienie na żywo, zapis i odczyt projektu)
 - [ ] Arkusz A3, eksport PDF i Excel
 - [ ] Szablony linii sportów, wyposażenie
 - [ ] Wymiarowanie, logo

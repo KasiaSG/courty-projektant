@@ -104,11 +104,24 @@ export function App() {
     return p;
   });
 
-  const zapisz = () => {
-    const blob = new Blob([JSON.stringify({ format: 'courty-boisko', wersja: 1, projekt }, null, 2)], { type: 'application/json' });
+  const zapisz = async () => {
+    // Plik projektu to JSON. Na opublikowanej stronie zapis idzie przez platformę (downloads),
+    // lokalnie przez zwykłe pobranie pliku.
+    const nazwa = `boisko ${tytulProjektu(projekt.obrys, model)}.json`;
+    const tresc = JSON.stringify({ format: 'courty-boisko', wersja: 1, projekt }, null, 2);
+    const claude = (window as unknown as { claude?: { use: (n: string) => Promise<unknown> } }).claude;
+    const dl = claude ? (await claude.use('downloads')) as { save: (r: { filename: string; data: string }) => Promise<unknown> } | null : null;
+    if (dl) {
+      try { await dl.save({ filename: nazwa, data: tresc }); }
+      catch (e) {
+        const kod = (e as { code?: string }).code;
+        if (kod !== 'declined') setKomunikat(`Nie udało się zapisać pliku (${kod ?? e}).`);
+      }
+      return;
+    }
     const a = document.createElement('a');
-    a.href = URL.createObjectURL(blob);
-    a.download = `boisko ${tytulProjektu(projekt.obrys, model)}.boisko`;
+    a.href = URL.createObjectURL(new Blob([tresc], { type: 'application/json' }));
+    a.download = nazwa;
     a.click();
     URL.revokeObjectURL(a.href);
   };
