@@ -11,7 +11,7 @@ const ZAKAZANE = ['script', 'foreignObject', 'iframe', 'object', 'embed', 'audio
 export function osadzSvg(tekst: string): OsadzoneSvg {
   const doc = new DOMParser().parseFromString(tekst, 'image/svg+xml');
   const svg = doc.documentElement;
-  if (svg.nodeName.toLowerCase() !== 'svg' || doc.getElementsByTagName('parsererror').length) throw new Error('To nie jest poprawny plik SVG.');
+  if (svg.localName.toLowerCase() !== 'svg' || doc.getElementsByTagName('parsererror').length) throw new Error('To nie jest poprawny plik SVG.');
   for (const t of ZAKAZANE) for (const el of [...svg.getElementsByTagName(t)]) el.remove();
   for (const el of [svg, ...svg.querySelectorAll('*')]) {
     for (const at of [...el.attributes]) {

@@ -14,6 +14,7 @@ import { Arkusz } from '../arkusz/Arkusz';
 import { arkuszDoPdf, zestawienieDoExcela } from '../arkusz/eksport';
 import type { DaneArkusza } from '../model/projekt';
 import { osadzSvg, polozenieLogo } from '../arkusz/svg';
+import { pdfDoSvg } from '../arkusz/pdfDoSvg';
 
 type Zazn = { rodzaj: 'obrys' | 'strefa' | 'boisko'; i: number } | null;
 type Zakladka = 'nawierzchnia' | 'boiska' | 'arkusz';
@@ -261,12 +262,14 @@ export function App() {
               <h3>Logo inwestora</h3>
               {!projekt.logo && (
                 <>
-                  <label className="przycisk">Wczytaj logo (SVG)…<input type="file" accept=".svg,image/svg+xml" hidden onChange={async (e) => {
+                  <label className="przycisk">Wczytaj logo (SVG, PDF, AI)…<input type="file" accept=".svg,image/svg+xml,.pdf,application/pdf,.ai,.eps" hidden onChange={async (e) => {
                     const f = e.target.files?.[0];
                     e.target.value = '';
                     if (!f) return;
                     try {
-                      const tekst = await f.text();
+                      const rozsz = f.name.toLowerCase().split('.').pop();
+                      if (rozsz === 'eps') throw new Error('pliku EPS nie da się odczytać w przeglądarce. Zapisz logo jako PDF, AI (zgodny z PDF) albo SVG.');
+                      const tekst = rozsz === 'pdf' || rozsz === 'ai' ? await pdfDoSvg(await f.arrayBuffer()) : await f.text();
                       const o = osadzSvg(tekst);
                       const r = glowny ?? { x: 0, y: 0, w: 10, h: 10 };
                       const szer = Math.round(Math.min(400, (Math.min(r.w, r.h) * model.bokPlytkiCm) / 3));
@@ -274,7 +277,7 @@ export function App() {
                       void o;
                     } catch (err) { setKomunikat(`Nie udało się wczytać logo: ${(err as Error).message}`); }
                   }} /></label>
-                  <p className="maly">Plik wektorowy SVG. Logo staje na środku głównego prostokąta; wielkość i miejsce ustawiasz poniżej. Logo jest malowane z szablonu, a ekipa liczy z rysunku, na których płytkach leży.</p>
+                  <p className="maly">Plik wektorowy SVG, PDF albo AI (zapisany ze zgodnością z PDF – tak zapisuje Illustrator domyślnie). EPS trzeba najpierw zapisać jako PDF. Napisy w logo najlepiej zamienić na krzywe. Logo staje na środku głównego prostokąta; wielkość i miejsce ustawiasz poniżej. Logo jest malowane z szablonu, a ekipa liczy z rysunku, na których płytkach leży.</p>
                 </>
               )}
               {projekt.logo && (() => {
