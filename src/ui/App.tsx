@@ -58,6 +58,8 @@ export function App() {
   const [zakladka, setZakladka] = useState<Zakladka>('nawierzchnia');
   const [nowySport, setNowySport] = useState<SportId>('koszykowka');
   const arkuszRef = useRef<SVGSVGElement>(null);
+  const wizRef = useRef<SVGSVGElement>(null);
+  const [wariant, setWariant] = useState<'projekt' | 'wizualizacja'>('projekt');
   const [eksportuje, setEksportuje] = useState(false);
 
   // Przytrzymanie spacji włącza przesuwanie widoku (jak w Photoshopie).
@@ -400,13 +402,16 @@ export function App() {
               <section>
                 <h3>Eksport</h3>
                 <div className="eksport">
-                  <button className="glowny" disabled={eksportuje} onClick={async () => {
-                    if (!arkuszRef.current) return;
-                    setEksportuje(true);
-                    try { await zapiszPlik(`${nazwaPliku}.pdf`, await arkuszDoPdf(arkuszRef.current), 'application/pdf'); }
-                    catch (e) { setKomunikat(`Nie udało się utworzyć PDF: ${(e as Error).message}`); }
-                    finally { setEksportuje(false); }
-                  }}>{eksportuje ? 'Tworzę PDF…' : 'Pobierz PDF'}</button>
+                  {(['projekt', 'wizualizacja'] as const).map((w) => (
+                    <button key={w} className={w === 'projekt' ? 'glowny' : ''} disabled={eksportuje} onClick={async () => {
+                      const el = (w === 'projekt' ? arkuszRef : wizRef).current;
+                      if (!el) return;
+                      setEksportuje(true);
+                      try { await zapiszPlik(`${nazwaPliku} - ${w === 'projekt' ? 'projekt' : 'wizualizacja 2D'}.pdf`, await arkuszDoPdf(el), 'application/pdf'); }
+                      catch (e) { setKomunikat(`Nie udało się utworzyć PDF: ${(e as Error).message}`); }
+                      finally { setEksportuje(false); }
+                    }}>{eksportuje ? 'Tworzę PDF…' : w === 'projekt' ? 'PDF – projekt' : 'PDF – wizualizacja 2D'}</button>
+                  ))}
                   <button disabled={!zest} onClick={async () => {
                     try {
                       const a = projekt.arkusz ?? {};
@@ -419,17 +424,23 @@ export function App() {
                     catch (e) { setKomunikat(`Nie udało się utworzyć pliku Excel: ${(e as Error).message}`); }
                   }}>Dokument wydania (Excel)</button>
                 </div>
-                <p className="maly">PDF to arkusz A3 widoczny obok. Excel to zlecenie wydania z magazynu do druku na A4 (z kolumną „Wydano” i podpisami); arkusz „Dane” ma same pozycje do kopiowania.</p>
+                <p className="maly">„Projekt” to arkusz wykonawczy (siatka, wymiary, linie, zestawienie). „Wizualizacja 2D” to wersja dla inwestora: samo boisko w kolorach z liniami i logo, bez siatki, wymiarów i zestawienia. Excel to zlecenie wydania z magazynu do druku na A4 (z kolumną „Wydano” i podpisami); arkusz „Dane” ma same pozycje do kopiowania.</p>
               </section>
               <section>
                 <h3>Arkusz</h3>
+                <div className="wiersz">Podgląd
+                  <span className="przyciski">
+                    <button className={wariant === 'projekt' ? 'aktywny' : ''} onClick={() => setWariant('projekt')}>Projekt</button>
+                    <button className={wariant === 'wizualizacja' ? 'aktywny' : ''} onClick={() => setWariant('wizualizacja')}>Wizualizacja 2D</button>
+                  </span>
+                </div>
                 <div className="wiersz">Układ
                   <span className="przyciski">
                     <button className={a.orientacja !== 'pionowa' ? 'aktywny' : ''} onClick={() => ust((q) => { delete q.orientacja; })}>A3 poziomo</button>
                     <button className={a.orientacja === 'pionowa' ? 'aktywny' : ''} onClick={() => ust((q) => { q.orientacja = 'pionowa'; })}>A3 pionowo</button>
                   </span>
                 </div>
-                <label className="wiersz przelacznik"><input type="checkbox" checked={!!a.widokBezSiatki} onChange={(e) => ust((q) => { if (e.target.checked) q.widokBezSiatki = true; else delete q.widokBezSiatki; })} /> Dodaj widok bez siatki (dla inwestora)</label>
+                <label className="wiersz przelacznik"><input type="checkbox" checked={!!a.widokBezSiatki} onChange={(e) => ust((q) => { if (e.target.checked) q.widokBezSiatki = true; else delete q.widokBezSiatki; })} /> Na projekcie dodatkowy widok bez siatki</label>
                 <label className="poleArkusza">Wersja projektu<input type="number" min={1} step={1} value={a.wersja ?? 1} onChange={(e) => e.target.value !== '' && ust((q) => { q.wersja = Math.max(1, Math.round(Number(e.target.value))); })} /></label>
                 {pole('Miejscowość (do tytułu)', 'miejscowosc', 'np. Warszawa')}
                 {pole('Podtytuł', 'podtytul', 'RZUT POGLĄDOWY')}
@@ -544,9 +555,13 @@ export function App() {
       <main>
         {zakladka === 'arkusz' && 'siatka' in wynik && wynik.siatka && zest ? (
           <div className="podgladArkusza">
-            <Arkusz ref={arkuszRef} projekt={projekt} katalog={katalog} model={model} siatka={wynik.siatka} zest={zest}
+            {(['projekt', 'wizualizacja'] as const).map((w) => (
+              <div key={w} className={w === wariant ? 'arkuszWidoczny' : 'arkuszUkryty'}>
+            <Arkusz ref={w === 'projekt' ? arkuszRef : wizRef} wariant={w} projekt={projekt} katalog={katalog} model={model} siatka={wynik.siatka} zest={zest}
               boiska={boiskaGeo.flatMap((b, i) => (b ? [{ ...b, kontrolne: boiska.findIndex((q) => !q.ukryte && q.sport === boiska[i].sport) === i }] : []))}
               legenda={legenda} kolorEkranu={ekran} logo={logoDane ?? undefined} glowny={glowny} />
+              </div>
+            ))}
           </div>
         ) : 'siatka' in wynik && wynik.siatka ? (
           <Rzut projekt={projekt} siatka={wynik.siatka} katalog={katalog} model={model} narzedzie={narzedzie}

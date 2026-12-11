@@ -31,6 +31,8 @@ interface Props {
   kolorEkranu: (indeks: string) => string;
   logo?: { html: string; transform: string; x1: number; y1: number; x2: number; y2: number; wysCm: number };
   glowny?: { x: number; y: number; w: number; h: number };
+  /** projekt = pełny arkusz wykonawczy; wizualizacja = wersja dla inwestora (bez siatki, wymiarów, zestawienia, legendy linii). */
+  wariant?: 'projekt' | 'wizualizacja';
 }
 
 type Prost = { x: number; y: number; w: number; h: number };
@@ -181,7 +183,7 @@ function Wymiar({ a, b, poz, opis, pion, r = 2.1, przes = 0, zakres }: { a: numb
 }
 
 /** Rzut w prostokącie arkusza razem z wymiarami (łańcuch, bez obrzeża, z obrzeżem). */
-function WidokRzutu({ p, obszar, siatka: pokazSiatke, podpis }: { p: Props; obszar: Prost; siatka: boolean; podpis?: string }) {
+function WidokRzutu({ p, obszar, siatka: pokazSiatke, podpis, wymiary = true }: { p: Props; obszar: Prost; siatka: boolean; podpis?: string; wymiary?: boolean }) {
   const { siatka: s, model } = p;
   const e = model.obrzezeCm / model.bokPlytkiCm;
   // granice płytek
@@ -190,7 +192,7 @@ function WidokRzutu({ p, obszar, siatka: pokazSiatke, podpis }: { p: Props; obsz
     bx0 = Math.min(bx0, x); bx1 = Math.max(bx1, x + 1); by0 = Math.min(by0, y); by1 = Math.max(by1, y + 1);
   }
   bx0 += s.x0; bx1 += s.x0; by0 += s.y0; by1 += s.y0;
-  const marL = 25, marD = 25, marG = podpis ? 7 : 3, marP = 3;
+  const marL = wymiary ? 25 : 3, marD = wymiary ? 25 : 3, marG = podpis ? 7 : 3, marP = 3;
   const k = Math.min((obszar.w - marL - marP) / (bx1 - bx0 + 2 * e), (obszar.h - marG - marD) / (by1 - by0 + 2 * e));
   const szer = (bx1 - bx0 + 2 * e) * k, wys = (by1 - by0 + 2 * e) * k;
   const ox = obszar.x + marL + (obszar.w - marL - marP - szer) / 2 + e * k - bx0 * k;
@@ -224,7 +226,7 @@ function WidokRzutu({ p, obszar, siatka: pokazSiatke, podpis }: { p: Props; obsz
         {p.logo && <g transform={p.logo.transform} dangerouslySetInnerHTML={{ __html: p.logo.html }} />}
       </g>
       {/* wymiary logo inwestora: szerokość, wysokość i odległość od krawędzi głównego prostokąta */}
-      {pokazSiatke && p.logo && (() => {
+      {wymiary && pokazSiatke && p.logo && (() => {
         const L = p.logo, g = p.glowny;
         const cm = (t: number) => String(Math.round(t * model.bokPlytkiCm));
         return (
@@ -237,7 +239,7 @@ function WidokRzutu({ p, obszar, siatka: pokazSiatke, podpis }: { p: Props; obsz
         );
       })()}
       {/* wymiary kontrolne linii (na jednym boisku każdego sportu, w cm bez płytek) */}
-      {pokazSiatke && p.boiska.filter((b) => b.kontrolne).flatMap((b, i) => b.geo.wymiary.map((w, j) => {
+      {wymiary && pokazSiatke && p.boiska.filter((b) => b.kontrolne).flatMap((b, i) => b.geo.wymiary.map((w, j) => {
         const P = (q: Pkt): Pkt => [X(q[0]), Y(q[1])];
         if (w.typ === 'promien') {
           const [cx, cy] = P(w.c), [ex, ey] = P(w.e);
@@ -264,6 +266,7 @@ function WidokRzutu({ p, obszar, siatka: pokazSiatke, podpis }: { p: Props; obsz
           </g>
         );
       }))}
+      {wymiary && (<>
       {/* linie pomocnicze wymiarów */}
       {kx.map((v, i) => <line key={`lx${i}`} x1={X(v)} y1={dol + 1} x2={X(v)} y2={dol + 8} stroke={ROZ} strokeWidth={0.12} />)}
       {ky.map((v, i) => <line key={`ly${i}`} x1={lewo - 1} y1={Y(v)} x2={lewo - 8} y2={Y(v)} stroke={ROZ} strokeWidth={0.12} />)}
@@ -273,6 +276,7 @@ function WidokRzutu({ p, obszar, siatka: pokazSiatke, podpis }: { p: Props; obsz
       {ky.length > 2 && ky.slice(1).map((v, i) => <Wymiar key={`cy${i}`} pion a={Y(ky[i])} b={Y(v)} poz={lewo - 7} opis={opisN(v - ky[i])} r={1.7} przes={i === 0 ? -1 : i === ky.length - 2 ? 1 : 0} zakres={[obszar.y, obszar.y + obszar.h]} />)}
       <Wymiar pion a={Y(by0)} b={Y(by1)} poz={lewo - (ky.length > 2 ? 14 : 7)} opis={opisN(by1 - by0)} />
       <Wymiar pion a={Y(by0) - e * k} b={Y(by1) + e * k} poz={lewo - (ky.length > 2 ? 21 : 14)} opis={`${zObrz(by1 - by0)} z obrzeżem`} />
+      </>)}
     </g>
   );
 }
@@ -291,7 +295,10 @@ export const Arkusz = forwardRef<SVGSVGElement, Props>(function Arkusz(p, ref) {
   // kolumna opisów: po lewej (poziomo) albo pas nad tabelką (pionowo)
   const kol: Prost = pion ? { x: M, y: tab.y - 70, w: W - 2 * M, h: 70 } : { x: M, y: M, w: 88, h: H - 2 * M };
   // obszar rysunku: wybieramy większy z dwóch prostokątów omijających tabelkę
-  const rys: Prost = pion
+  const wiz = p.wariant === 'wizualizacja';
+  const rys: Prost = wiz
+    ? { x: M + 4, y: M + 13, w: W - 2 * M - 8, h: tab.y - M - 17 }
+    : pion
     ? { x: M + 2, y: M + 13, w: W - 2 * M - 4, h: kol.y - M - 17 }
     : (() => {
         const x0 = kol.x + kol.w + 4;
@@ -299,7 +306,7 @@ export const Arkusz = forwardRef<SVGSVGElement, Props>(function Arkusz(p, ref) {
         const B = { x: x0, y: M + 2, w: tab.x - 4 - x0, h: H - 2 * M - 4 };
         return A.w * A.h >= B.w * B.h ? A : B;
       })();
-  const dwa = !!a.widokBezSiatki;
+  const dwa = !wiz && !!a.widokBezSiatki;
   const widoki: Prost[] = !dwa ? [rys] : rys.w / rys.h > 1.3
     ? [{ ...rys, w: rys.w / 2 - 2 }, { ...rys, x: rys.x + rys.w / 2 + 2, w: rys.w / 2 - 2 }]
     : [{ ...rys, h: rys.h / 2 - 2 }, { ...rys, y: rys.y + rys.h / 2 + 2, h: rys.h / 2 - 2 }];
@@ -399,11 +406,11 @@ export const Arkusz = forwardRef<SVGSVGElement, Props>(function Arkusz(p, ref) {
       <rect x={M} y={M} width={W - 2 * M} height={H - 2 * M} fill="none" stroke="#000" strokeWidth={0.5} />
       {strefy}
       {widoki.map((o, i) => (
-        <WidokRzutu key={i} p={p} obszar={o} siatka={i === 0} podpis={dwa ? (i === 0 ? 'RZUT Z SIATKĄ PŁYTEK' : 'RZUT BEZ SIATKI') : undefined} />
+        <WidokRzutu key={i} p={p} obszar={o} siatka={!wiz && i === 0} wymiary={!wiz} podpis={dwa ? (i === 0 ? 'RZUT Z SIATKĄ PŁYTEK' : 'RZUT BEZ SIATKI') : undefined} />
       ))}
-      {!pion && <line x1={kol.x + kol.w + 1} y1={M} x2={kol.x + kol.w + 1} y2={H - M} stroke="#000" strokeWidth={0.25} />}
-      {pion && <line x1={M} y1={kol.y - 2} x2={W - M} y2={kol.y - 2} stroke="#000" strokeWidth={0.25} />}
-      {opisy}
+      {!wiz && !pion && <line x1={kol.x + kol.w + 1} y1={M} x2={kol.x + kol.w + 1} y2={H - M} stroke="#000" strokeWidth={0.25} />}
+      {!wiz && pion && <line x1={M} y1={kol.y - 2} x2={W - M} y2={kol.y - 2} stroke="#000" strokeWidth={0.25} />}
+      {wiz ? opisy.slice(0, 1) : opisy}
       <g>
         <rect x={tx} y={ty} width={tw} height={TH} fill="#ffffff" stroke="#000" strokeWidth={0.5} />
         {/* część 1: firma, klauzula, inwestor, adres, przedmiot */}
@@ -423,7 +430,7 @@ export const Arkusz = forwardRef<SVGSVGElement, Props>(function Arkusz(p, ref) {
         {/* część 2: tytuł, opracował, data, nr rysunku, wersja */}
         <T x={tx + cz1 + (tw - cz1) / 2} y={ty + 5.5} r={2.4} k="middle">BOISKO Courty</T>
         <T x={tx + cz1 + (tw - cz1) / 2} y={ty + 12} r={4.2} b k="middle">{tytul}</T>
-        <T x={tx + cz1 + (tw - cz1) / 2} y={ty + 17.5} r={2.5} k="middle" c={ROZ}>{a.podtytul ?? 'RZUT POGLĄDOWY'}</T>
+        <T x={tx + cz1 + (tw - cz1) / 2} y={ty + 17.5} r={2.5} k="middle" c={ROZ}>{wiz ? 'WIZUALIZACJA 2D' : a.podtytul ?? 'RZUT POGLĄDOWY'}</T>
         <line x1={tx + cz1} y1={ty + 21} x2={tx + tw} y2={ty + 21} stroke="#000" strokeWidth={0.25} />
         {[['Opracował:', a.autor ?? ''], ['Data:', a.data ?? ''], ['Nr rys.:', a.nrRysunku ?? ''], ['Wersja:', String(a.wersja ?? 1)]].map(([e, w], i) => {
           const szer = [0.4, 0.2, 0.25, 0.15].map((q) => q * (tw - cz1));

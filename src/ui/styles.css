@@ -118,7 +118,9 @@ main { grid-area: rzut; position: relative; overflow: hidden; background: #e9ebe
 .klodka.aktywny { background: #fff4d6; border-color: #e0b84a; }
 
 .podgladArkusza { position: absolute; inset: 0; overflow: auto; padding: 18px; display: flex; align-items: flex-start; justify-content: center; }
-.podgladArkusza .arkusz { width: 100%; height: auto; max-height: 100%; box-shadow: 0 2px 10px rgba(0,0,0,.18); background: #fff; }
+.arkuszWidoczny { width: 100%; }
+.arkuszUkryty { position: fixed; left: -20000px; top: 0; width: 1200px; pointer-events: none; }
+.podgladArkusza .arkusz { width: 100%; height: auto; box-shadow: 0 2px 10px rgba(0,0,0,.18); background: #fff; }
 .poleArkusza { display: grid; grid-template-columns: 130px 1fr; align-items: center; gap: 8px; margin: 5px 0; }
 .eksport { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
 .historia { display: grid; grid-template-columns: 42px 80px 1fr auto; gap: 4px; margin: 4px 0; }
