@@ -284,7 +284,40 @@ function WidokRzutu({ p, obszar, siatka: pokazSiatke, podpis, wymiary = true }: 
   );
 }
 
-export const Arkusz = forwardRef<SVGSVGElement, Props>(function Arkusz(p, ref) {
+/**
+ * Obrót danych rysunku o 90° (x, y) → (−y, x), gdy dłuższy bok nawierzchni nie leży wzdłuż dłuższego
+ * boku kartki (ustalenie 11.12.2026). Obracamy dane, a nie gotowy rysunek, żeby wymiary i napisy
+ * zostały poziome.
+ */
+function obrocDane(p: Props): Props {
+  const s = p.siatka;
+  const komorki = new Int32Array(s.w * s.h);
+  // komórka (x, y) → (−y − 1, x); nowa siatka ma szerokość s.h i wysokość s.w
+  for (let y = 0; y < s.h; y++) for (let x = 0; x < s.w; x++) komorki[x * s.h + (s.h - 1 - y)] = s.komorki[y * s.w + x];
+  const siatka = { ...s, x0: -(s.y0 + s.h), y0: s.x0, w: s.h, h: s.w, komorki };
+  const P = ([x, y]: Pkt): Pkt => [-y, x];
+  const R = <T extends { x: number; y: number; w: number; h: number }>(r: T): T => ({ ...r, x: -(r.y + r.h), y: r.x, w: r.h, h: r.w });
+  const boiska = p.boiska.map((b) => ({
+    ...b,
+    geo: {
+      ...b.geo,
+      linie: b.geo.linie.map((l) => ({ ...l, punkty: l.punkty.map(P) })),
+      sprzet: b.geo.sprzet.map((q) => ({ ...q, punkty: q.punkty.map(P) })),
+      granica: b.geo.granica.map(P),
+      wymiary: b.geo.wymiary.map((w) => (w.typ === 'odl'
+        ? { ...w, p1: P(w.p1), p2: P(w.p2), q1: P(w.q1), q2: P(w.q2) }
+        : { ...w, c: P(w.c), e: P(w.e) })),
+    },
+  }));
+  const logo = p.logo && { ...p.logo, transform: `rotate(90) ${p.logo.transform}`, x1: -p.logo.y2, x2: -p.logo.y1, y1: p.logo.x1, y2: p.logo.x2 };
+  const projekt = { ...p.projekt, obrys: p.projekt.obrys.map(R), strefy: p.projekt.strefy.map(R) };
+  return { ...p, siatka, boiska, logo, projekt, glowny: p.glowny && R(p.glowny) };
+}
+
+export const Arkusz = forwardRef<SVGSVGElement, Props>(function Arkusz(p0, ref) {
+  // dłuższy bok nawierzchni równolegle do dłuższego boku kartki
+  const pionKartka = p0.projekt.arkusz?.orientacja === 'pionowa';
+  const p = (p0.siatka.w >= p0.siatka.h) === !pionKartka ? p0 : obrocDane(p0);
   const { projekt, katalog, model, zest } = p;
   const a = projekt.arkusz ?? {};
   const pion = a.orientacja === 'pionowa';
@@ -293,7 +326,7 @@ export const Arkusz = forwardRef<SVGSVGElement, Props>(function Arkusz(p, ref) {
   const [bokDl, bokKr] = a4 ? [297, 210] : [420, 297];
   const W = pion ? bokKr : bokDl, H = pion ? bokDl : bokKr;
   const M = 10; // ramka wewnętrzna
-  const tytul = `Plan boiska ${tytulProjektu(projekt.obrys, model)}${a.miejscowosc ? ' ' + a.miejscowosc : ''}`;
+  const tytul = `Plan boiska ${tytulProjektu(p0.projekt.obrys, model)}${a.miejscowosc ? ' ' + a.miejscowosc : ''}`;
 
   // tabelka rysunkowa w dwóch częściach obok siebie, niska (więcej miejsca na rysunek)
   const TH = 34;
