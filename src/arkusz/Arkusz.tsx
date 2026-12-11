@@ -127,9 +127,12 @@ function Rzut({ s, model, boiska, siatka: pokazSiatke, kolorEkranu, k }: {
   };
   return (
     <g>
-      {kr.map((r, i) => <rect key={`k${i}`} x={r.x} y={r.y} width={r.w} height={r.h} fill={GRAFIT} />)}
-      {naroza.map(([x, y], i) => <rect key={`n${i}`} x={x} y={y} width={e} height={e} fill={GRAFIT} />)}
-      {odc.map((o, i) => <rect key={`o${i}`} x={o.x} y={o.y} width={o.w + 0.002} height={1.002} fill={o.kol} />)}
+      {/* Każdy kolor (i obrzeże) jako jedna ścieżka: przy osobnych prostokątach programy do PDF
+          pokazują cienkie jasne paski na styku rzędów płytek. */}
+      <path d={[...kr.map((r) => `M${r.x} ${r.y}h${r.w}v${r.h}h${-r.w}z`), ...naroza.map(([x, y]) => `M${x} ${y}h${e}v${e}h${-e}z`)].join('')} fill={GRAFIT} />
+      {[...new Set(odc.map((o) => o.kol))].map((kol) => (
+        <path key={kol} fill={kol} d={odc.filter((o) => o.kol === kol).map((o) => `M${o.x} ${o.y}h${o.w}v1h${-o.w}z`).join('')} />
+      ))}
       {siat.map(([a, b, c, d], i) => <line key={`s${i}`} x1={a} y1={b} x2={c} y2={d} stroke="#000000" strokeOpacity={0.28} strokeWidth={mm(0.06)} />)}
       {boiska.map((b, i) => (
         <g key={`b${i}`}>
@@ -285,13 +288,16 @@ export const Arkusz = forwardRef<SVGSVGElement, Props>(function Arkusz(p, ref) {
   const { projekt, katalog, model, zest } = p;
   const a = projekt.arkusz ?? {};
   const pion = a.orientacja === 'pionowa';
-  const W = pion ? 297 : 420, H = pion ? 420 : 297;
+  // projekt: A3; wizualizacja 2D: A4 (lżejsza, mniej szczegółów)
+  const a4 = p.wariant === 'wizualizacja';
+  const [bokDl, bokKr] = a4 ? [297, 210] : [420, 297];
+  const W = pion ? bokKr : bokDl, H = pion ? bokDl : bokKr;
   const M = 10; // ramka wewnętrzna
   const tytul = `Plan boiska ${tytulProjektu(projekt.obrys, model)}${a.miejscowosc ? ' ' + a.miejscowosc : ''}`;
 
   // tabelka rysunkowa w dwóch częściach obok siebie, niska (więcej miejsca na rysunek)
   const TH = 34;
-  const tab: Prost = pion ? { x: M, y: H - M - TH, w: W - 2 * M, h: TH } : { x: W - M - 250, y: H - M - TH, w: 250, h: TH };
+  const tab: Prost = pion || a4 ? { x: M, y: H - M - TH, w: W - 2 * M, h: TH } : { x: W - M - 250, y: H - M - TH, w: 250, h: TH };
   // kolumna opisów: po lewej (poziomo) albo pas nad tabelką (pionowo)
   const kol: Prost = pion ? { x: M, y: tab.y - 70, w: W - 2 * M, h: 70 } : { x: M, y: M, w: 88, h: H - 2 * M };
   // obszar rysunku: wybieramy większy z dwóch prostokątów omijających tabelkę
@@ -312,7 +318,7 @@ export const Arkusz = forwardRef<SVGSVGElement, Props>(function Arkusz(p, ref) {
     : [{ ...rys, h: rys.h / 2 - 2 }, { ...rys, y: rys.y + rys.h / 2 + 2, h: rys.h / 2 - 2 }];
 
   // ramka ze strefami: liczby wzdłuż dłuższego boku (1–32), litery wzdłuż krótszego (A–P)
-  const nLiczb = 32, nLiter = 16;
+  const nLiczb = a4 ? 16 : 32, nLiter = a4 ? 12 : 16;
   const strefy: React.ReactNode[] = [];
   const wzdluzX = pion ? nLiter : nLiczb, wzdluzY = pion ? nLiczb : nLiter;
   const etX = (i: number) => (pion ? String.fromCharCode(65 + i) : String(i + 1));
@@ -332,7 +338,7 @@ export const Arkusz = forwardRef<SVGSVGElement, Props>(function Arkusz(p, ref) {
   const opisy: React.ReactNode[] = [];
   let y = kol.y + 9;
   // nagłówek zawsze w lewym górnym rogu arkusza
-  opisy.push(<T key="nagl" x={M + 2} y={M + 9} r={6} b>{`${model.nazwa} - wersja ${a.wersja ?? 1}`}</T>);
+  opisy.push(<T key="nagl" x={M + 2} y={M + 9} r={a4 ? 5 : 6} b>{`${model.nazwa} - wersja ${a.wersja ?? 1}`}</T>);
   if (!pion) y += 10; else y -= 3;
   if (p.legenda.length) {
     opisy.push(<T key="ll" x={kol.x + 2} y={y} r={2.6} b>LINIE (kolor farby, szer. 5 cm)</T>);

@@ -23,7 +23,7 @@ Pełne ustalenia są w projekcie claude.ai „Schematy boisk” (dokument „Spe
 - Nazwa w Excelu: „Courty 2 szary RAL 7040”; Flex sama nazwa koloru; obrzeża i narożniki bez RAL („Obrzeże męskie Courty 2 grafitowe”); kolor „bez RAL” = na zamówienie z nazwą i RAL od projektanta.
 - Tytuł: główny prostokąt (bez występów) z obrzeżem, zaokrąglony do pół metra.
 - Arkusz: tabelka w dwóch częściach obok siebie (niska, więcej miejsca na rysunek); logo firmy z `dane/logo-firmy.svg`; „Opracował” = osoba robiąca dany projekt (bez wartości domyślnej). Wymiary kontrolne linii (np. 490, 580, 360, R675, wymiary boiska) na jednym boisku każdego sportu; logo inwestora z wymiarami w cm i odległością od krawędzi głównego prostokąta (11.12.2026). Logo inwestora: SVG, PDF i AI (zgodny z PDF) przez pdf.js 3.x SVGGraphics; EPS nieobsługiwany (wymagałby Ghostscript) – komunikat, żeby zapisać jako PDF/SVG.
-- Dwa arkusze PDF: „projekt” (pełny, wykonawczy) i „wizualizacja 2D” dla inwestora: rzut w kolorach z liniami, wyposażeniem i logo, bez siatki, wymiarów, zestawienia i legendy linii; ta sama ramka i tabelka, podtytuł WIZUALIZACJA 2D (11.12.2026).
+- Dwa arkusze PDF: „projekt” (A3, pełny, wykonawczy) i „wizualizacja 2D” (A4) dla inwestora: rzut w kolorach z liniami, wyposażeniem i logo, bez siatki, wymiarów, zestawienia i legendy linii; ta sama ramka i tabelka, podtytuł WIZUALIZACJA 2D (11.12.2026). Płytki jednego koloru rysowane jedną ścieżką (bez pasków na styku rzędów w PDF).
 - Excel = „Zlecenie wydania materiału z magazynu” (A4, nr dokumentu wpisuje magazyn, kolumny Wydano/Uwagi, podpisy) + arkusz „Dane”. Bez importu do programu magazynowego – magazyn przepisuje ręcznie (11.12.2026).
 
 ## Linie
