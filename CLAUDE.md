@@ -22,6 +22,7 @@ Pełne ustalenia są w projekcie claude.ai „Schematy boisk” (dokument „Spe
 - Kontrole: Warszawa 16 850 / 532 / 8, Przemyśl 3234 / 238 / 4, Białoruś 6322 / 334 / 4, Żyrardów 10 560 / 424 / 4.
 - Nazwa w Excelu: „Courty 2 szary RAL 7040”; Flex sama nazwa koloru; obrzeża i narożniki bez RAL („Obrzeże męskie Courty 2 grafitowe”); kolor „bez RAL” = na zamówienie z nazwą i RAL od projektanta.
 - Tytuł: główny prostokąt (bez występów) z obrzeżem, zaokrąglony do pół metra.
+- Excel = „Zlecenie wydania materiału z magazynu” (A4, nr dokumentu wpisuje magazyn, kolumny Wydano/Uwagi, podpisy) + arkusz „Dane”. Bez importu do programu magazynowego – magazyn przepisuje ręcznie (11.12.2026).
 
 ## Linie
 - 5 cm, ciągłe lub przerywane, kolor farby zawsze wybiera projektant; legenda kolorów na arkuszu. Metrów linii nie liczymy.
