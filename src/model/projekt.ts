@@ -47,6 +47,23 @@ export interface FarbaWlasna {
   ekran: string;
 }
 
+/** Dane arkusza (tabelka rysunkowa i ustawienia wydruku). Wszystkie pola opcjonalne. */
+export interface DaneArkusza {
+  orientacja?: 'pozioma' | 'pionowa';
+  wersja?: number; // „Courty 2 - wersja N” w lewym górnym rogu
+  miejscowosc?: string; // do tytułu „Plan boiska 34.5x31 Warszawa”
+  podtytul?: string; // np. „RZUT POGLĄDOWY”, „PLAN ROZMIESZCZENIA BOISK”
+  inwestor?: string;
+  adresBudowy?: string;
+  przedmiot?: string;
+  autor?: string;
+  data?: string; // tekst, np. 11.12.2026
+  nrRysunku?: string;
+  historia?: { wersja: string; data: string; opis: string }[];
+  /** Na arkuszu drugi widok rzutu bez siatki płytek (dla inwestora). */
+  widokBezSiatki?: boolean;
+}
+
 export interface Projekt {
   modelId: string;
   kolorTla: string; // indeks koloru płytek poza strefami
@@ -56,4 +73,5 @@ export interface Projekt {
   koloryWlasne?: Record<string, { kolor: string; ral: string | null; ekran: string }>;
   boiska?: Boisko[];
   farbyWlasne?: FarbaWlasna[];
+  arkusz?: DaneArkusza;
 }

@@ -35,8 +35,15 @@ export interface Farba {
   ekran: string;
 }
 
+export interface DaneFirmy {
+  nazwa: string;
+  adres: string;
+  klauzula: string;
+}
+
 export interface Konfiguracja {
   modele: ModelPlytki[];
+  firma?: DaneFirmy;
   kolorObrzezy: string;
   pomijaneIndeksy: string[];
   pomijanePrefiksy: string[];
@@ -47,6 +54,7 @@ export interface Konfiguracja {
 
 export interface Katalog {
   modele: ModelPlytki[];
+  firma: DaneFirmy;
   kolory: KolorPlytki[];
   farby: Farba[];
   kolorObrzezy: string;
@@ -109,7 +117,7 @@ export function zbudujKatalog(
     if (!kolory.some((k) => k.modelId === m.id)) ostrzezenia.push(`Model ${m.nazwa} nie ma żadnego koloru z indeksem.`);
   }
 
-  return { modele: konf.modele, kolory, farby: konf.farby, kolorObrzezy: konf.kolorObrzezy, obrzezaMagazynowe, ostrzezenia };
+  return { modele: konf.modele, firma: konf.firma ?? { nazwa: '', adres: '', klauzula: '' }, kolory, farby: konf.farby, kolorObrzezy: konf.kolorObrzezy, obrzezaMagazynowe, ostrzezenia };
 }
 
 export function kolorySerii(kat: Katalog, modelId: string): KolorPlytki[] {

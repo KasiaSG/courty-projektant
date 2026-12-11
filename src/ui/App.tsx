@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { kolorySerii, type Katalog } from '../catalog/katalog';
 import { zbudujSiatke } from '../calc/siatka';
 import { zestawienie as policzZestawienie } from '../calc/zestawienie';
@@ -9,9 +9,13 @@ import { SLUPKI, SPORTY, jedenKosz, opisSportu, type SportId } from '../sporty/s
 import { nowyProjekt, wzorWarszawa } from '../wzory';
 import { ladujKatalog } from './ladujKatalog';
 import { Rzut, type Narzedzie } from './Rzut';
+import { zapiszPlik } from './zapiszPlik';
+import { Arkusz } from '../arkusz/Arkusz';
+import { arkuszDoPdf, zestawienieDoExcela } from '../arkusz/eksport';
+import type { DaneArkusza } from '../model/projekt';
 
 type Zazn = { rodzaj: 'obrys' | 'strefa' | 'boisko'; i: number } | null;
-type Zakladka = 'nawierzchnia' | 'boiska';
+type Zakladka = 'nawierzchnia' | 'boiska' | 'arkusz';
 
 const NARZEDZIA: { id: Narzedzie; nazwa: string; opis: string }[] = [
   { id: 'wybierz', nazwa: 'Przesuwanie', opis: 'Przeciągnij, żeby przesunąć widok; kółko myszy powiększa' },
@@ -51,6 +55,8 @@ export function App() {
   const [spacja, setSpacja] = useState(false);
   const [zakladka, setZakladka] = useState<Zakladka>('nawierzchnia');
   const [nowySport, setNowySport] = useState<SportId>('koszykowka');
+  const arkuszRef = useRef<SVGSVGElement>(null);
+  const [eksportuje, setEksportuje] = useState(false);
 
   // Przytrzymanie spacji włącza przesuwanie widoku (jak w Photoshopie).
   useEffect(() => {
@@ -158,25 +164,9 @@ export function App() {
   };
 
   const zapisz = async () => {
-    // Plik projektu to JSON. Na opublikowanej stronie zapis idzie przez platformę (downloads),
-    // lokalnie przez zwykłe pobranie pliku.
     const nazwa = `boisko ${tytulProjektu(projekt.obrys, model)}.json`;
     const tresc = JSON.stringify({ format: 'courty-boisko', wersja: 1, projekt }, null, 2);
-    const claude = (window as unknown as { claude?: { use: (n: string) => Promise<unknown> } }).claude;
-    const dl = claude ? (await claude.use('downloads')) as { save: (r: { filename: string; data: string }) => Promise<unknown> } | null : null;
-    if (dl) {
-      try { await dl.save({ filename: nazwa, data: tresc }); }
-      catch (e) {
-        const kod = (e as { code?: string }).code;
-        if (kod !== 'declined') setKomunikat(`Nie udało się zapisać pliku (${kod ?? e}).`);
-      }
-      return;
-    }
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(new Blob([tresc], { type: 'application/json' }));
-    a.download = nazwa;
-    a.click();
-    URL.revokeObjectURL(a.href);
+    try { await zapiszPlik(nazwa, tresc, 'application/json'); } catch (e) { setKomunikat(String((e as Error).message)); }
   };
   const otworz = async (f: File) => {
     try {
@@ -213,6 +203,11 @@ export function App() {
   const geometrie = usunZbedneLinieKoncowe(boiska.map((b) => (b.ukryte ? null : boiskoNaRysunku(b, model.bokPlytkiCm, 'siatka' in wynik ? wynik.siatka : undefined))));
   const boiskaGeo = geometrie.map((g, i) => (g ? { geo: g, kolor: farba(boiska[i].farba).ekran } : null));
   const zest = 'zest' in wynik ? wynik.zest : null;
+  const legenda = [...new Set(boiska.filter((b) => !b.ukryte).map((b) => b.farba))].map((f) => ({
+    nazwa: farba(f).nazwa, ekran: farba(f).ekran,
+    sporty: [...new Set(boiska.filter((b) => b.farba === f && !b.ukryte).map((b) => opisSportu(b.sport).nazwa.split(' – ')[0].split(' (')[0]))],
+  }));
+  const nazwaPliku = `Plan boiska ${tytulProjektu(projekt.obrys, model)}${projekt.arkusz?.miejscowosc ? ' ' + projekt.arkusz.miejscowosc : ''}`.replace(/[^\p{L}\p{N} ._-]/gu, '');
   const wym = 'wym' in wynik ? wynik.wym : null;
   const glowny = projekt.obrys.find((o) => o.tryb === 'dodaj');
 
@@ -239,6 +234,7 @@ export function App() {
         <div className="zakladki">
           <button className={zakladka === 'nawierzchnia' ? 'aktywny' : ''} onClick={() => setZakladka('nawierzchnia')}>Nawierzchnia</button>
           <button className={zakladka === 'boiska' ? 'aktywny' : ''} onClick={() => setZakladka('boiska')}>Boiska i linie{boiska.length ? ` (${boiska.length})` : ''}</button>
+          <button className={zakladka === 'arkusz' ? 'aktywny' : ''} onClick={() => setZakladka('arkusz')}>Arkusz</button>
         </div>
         {zakladka === 'boiska' && (
           <>
@@ -335,6 +331,70 @@ export function App() {
             </section>
           </>
         )}
+        {zakladka === 'arkusz' && (() => {
+          const a = projekt.arkusz ?? {};
+          const ust = (f: (q: DaneArkusza) => void) => zmien((p) => { p.arkusz ??= {}; f(p.arkusz); return p; });
+          const pole = (et: string, klucz: 'miejscowosc' | 'podtytul' | 'inwestor' | 'adresBudowy' | 'przedmiot' | 'autor' | 'data' | 'nrRysunku', ph = '') => (
+            <label className="poleArkusza">{et}<input value={a[klucz] ?? ''} placeholder={ph} onChange={(e) => ust((q) => { q[klucz] = e.target.value || undefined; })} /></label>
+          );
+          const hist = a.historia ?? [];
+          return (
+            <>
+              <section>
+                <h3>Eksport</h3>
+                <div className="eksport">
+                  <button className="glowny" disabled={eksportuje} onClick={async () => {
+                    if (!arkuszRef.current) return;
+                    setEksportuje(true);
+                    try { await zapiszPlik(`${nazwaPliku}.pdf`, await arkuszDoPdf(arkuszRef.current), 'application/pdf'); }
+                    catch (e) { setKomunikat(`Nie udało się utworzyć PDF: ${(e as Error).message}`); }
+                    finally { setEksportuje(false); }
+                  }}>{eksportuje ? 'Tworzę PDF…' : 'Pobierz PDF'}</button>
+                  <button disabled={!zest} onClick={async () => {
+                    try { await zapiszPlik(`Zestawienie ${nazwaPliku}.xlsx`, await zestawienieDoExcela(zest!, nazwaPliku), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'); }
+                    catch (e) { setKomunikat(`Nie udało się utworzyć pliku Excel: ${(e as Error).message}`); }
+                  }}>Pobierz Excel</button>
+                </div>
+                <p className="maly">PDF to arkusz A3 widoczny obok. Excel: indeks towaru, nazwa, kolor, ilość, jednostka.</p>
+              </section>
+              <section>
+                <h3>Arkusz</h3>
+                <div className="wiersz">Układ
+                  <span className="przyciski">
+                    <button className={a.orientacja !== 'pionowa' ? 'aktywny' : ''} onClick={() => ust((q) => { delete q.orientacja; })}>A3 poziomo</button>
+                    <button className={a.orientacja === 'pionowa' ? 'aktywny' : ''} onClick={() => ust((q) => { q.orientacja = 'pionowa'; })}>A3 pionowo</button>
+                  </span>
+                </div>
+                <label className="wiersz przelacznik"><input type="checkbox" checked={!!a.widokBezSiatki} onChange={(e) => ust((q) => { if (e.target.checked) q.widokBezSiatki = true; else delete q.widokBezSiatki; })} /> Dodaj widok bez siatki (dla inwestora)</label>
+                <label className="poleArkusza">Wersja projektu<input type="number" min={1} step={1} value={a.wersja ?? 1} onChange={(e) => e.target.value !== '' && ust((q) => { q.wersja = Math.max(1, Math.round(Number(e.target.value))); })} /></label>
+                {pole('Miejscowość (do tytułu)', 'miejscowosc', 'np. Warszawa')}
+                {pole('Podtytuł', 'podtytul', 'RZUT POGLĄDOWY')}
+                <p className="maly">Tytuł: Plan boiska {tytulProjektu(projekt.obrys, model)}{a.miejscowosc ? ` ${a.miejscowosc}` : ''}</p>
+              </section>
+              <section>
+                <h3>Tabelka rysunkowa</h3>
+                {pole('Inwestor', 'inwestor')}
+                {pole('Adres budowy', 'adresBudowy')}
+                {pole('Przedmiot', 'przedmiot')}
+                {pole('Opracował', 'autor', 'np. mgr inż. B. Duda')}
+                {pole('Data', 'data', new Date().toLocaleDateString('pl-PL'))}
+                {pole('Nr rysunku', 'nrRysunku')}
+              </section>
+              <section>
+                <h3>Historia zmian</h3>
+                {hist.map((h, i) => (
+                  <div key={i} className="historia">
+                    <input value={h.wersja} placeholder="wer." onChange={(e) => ust((q) => { q.historia![i].wersja = e.target.value; })} />
+                    <input value={h.data} placeholder="data" onChange={(e) => ust((q) => { q.historia![i].data = e.target.value; })} />
+                    <input value={h.opis} placeholder="opis zmiany" onChange={(e) => ust((q) => { q.historia![i].opis = e.target.value; })} />
+                    <button className="usun" title="Usuń" onClick={() => ust((q) => { q.historia!.splice(i, 1); })}>×</button>
+                  </div>
+                ))}
+                <button onClick={() => ust((q) => { (q.historia ??= []).push({ wersja: String(a.wersja ?? 1), data: new Date().toLocaleDateString('pl-PL'), opis: '' }); })}>+ Dodaj zmianę</button>
+              </section>
+            </>
+          );
+        })()}
         {zakladka === 'nawierzchnia' && (<>
         <section>
           <h3>Płytki</h3>
@@ -418,7 +478,12 @@ export function App() {
       </aside>
 
       <main>
-        {'siatka' in wynik && wynik.siatka ? (
+        {zakladka === 'arkusz' && 'siatka' in wynik && wynik.siatka && zest ? (
+          <div className="podgladArkusza">
+            <Arkusz ref={arkuszRef} projekt={projekt} katalog={katalog} model={model} siatka={wynik.siatka} zest={zest}
+              boiska={boiskaGeo.flatMap((b) => (b ? [b] : []))} legenda={legenda} kolorEkranu={ekran} />
+          </div>
+        ) : 'siatka' in wynik && wynik.siatka ? (
           <Rzut projekt={projekt} siatka={wynik.siatka} katalog={katalog} model={model} narzedzie={narzedzie}
             pokazSiatke={pokazSiatke} spacja={spacja} zaznaczenie={zazn}
             boiska={boiskaGeo.flatMap((b, i) => (b ? [{ ...b, i, dane: boiska[i] }] : []))} trybBoisk={zakladka === 'boiska'}

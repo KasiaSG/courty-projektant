@@ -14,7 +14,7 @@ Nowy kolor płytki: wystarczy dopisać wiersz w pliku z indeksami. Jeśli w nazw
 - [x] Katalog materiałów
 - [x] Silnik obliczeń: siatka, zestawienie, obrzeża, narożniki, wymiary (testy na wzorach Warszawa, Przemyśl, Białoruś, Żyrardów)
 - [x] Edytor obrysu i stref (rysowanie, edycja liczbowa, zestawienie na żywo, zapis i odczyt projektu)
-- [ ] Arkusz A3, eksport PDF i Excel
+- [x] Arkusz A3 (poziomo i pionowo, opcjonalny widok bez siatki), eksport PDF i Excel
 - [x] Szablony linii sportów i wyposażenie (dopasowane do siatki; zmniejszanie boisk czeka na zasadę)
 - [ ] Wymiarowanie, logo
 

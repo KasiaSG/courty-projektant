@@ -20,6 +20,7 @@ export const wzorWarszawa: Projekt = {
     { x: 92, y: 6, w: 19, h: 22, indeks: NIEB, opis: 'pole trzech sekund' },
     { x: 92, y: 93, w: 19, h: 22, indeks: NIEB, opis: 'pole trzech sekund' },
   ],
+  arkusz: { miejscowosc: 'Warszawa', wersja: 5, podtytul: 'RZUT POGLĄDOWY' },
 };
 
 export const nowyProjekt = (): Projekt => ({
