@@ -351,11 +351,18 @@ export function App() {
                     finally { setEksportuje(false); }
                   }}>{eksportuje ? 'Tworzę PDF…' : 'Pobierz PDF'}</button>
                   <button disabled={!zest} onClick={async () => {
-                    try { await zapiszPlik(`Zestawienie ${nazwaPliku}.xlsx`, await zestawienieDoExcela(zest!, nazwaPliku), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'); }
+                    try {
+                      const a = projekt.arkusz ?? {};
+                      const blob = await zestawienieDoExcela(zest!, {
+                        tytul: nazwaPliku, model: model.nazwa, wersja: a.wersja, nrRysunku: a.nrRysunku,
+                        inwestor: a.inwestor, adresBudowy: a.adresBudowy, wystawil: a.autor, firma: katalog.firma,
+                      });
+                      await zapiszPlik(`Wydanie z magazynu ${nazwaPliku}.xlsx`, blob, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+                    }
                     catch (e) { setKomunikat(`Nie udało się utworzyć pliku Excel: ${(e as Error).message}`); }
-                  }}>Pobierz Excel</button>
+                  }}>Dokument wydania (Excel)</button>
                 </div>
-                <p className="maly">PDF to arkusz A3 widoczny obok. Excel: indeks towaru, nazwa, kolor, ilość, jednostka.</p>
+                <p className="maly">PDF to arkusz A3 widoczny obok. Excel to zlecenie wydania z magazynu do druku na A4 (z kolumną „Wydano” i podpisami); arkusz „Dane” ma same pozycje do kopiowania.</p>
               </section>
               <section>
                 <h3>Arkusz</h3>
