@@ -312,7 +312,12 @@ export function App() {
                       {jedenKosz(b.sport) ? 'boczne [cm]' : 'szer. [cm]'}<input type="number" step={1} min={0} value={jedenKosz(b.sport) ? b.dlugosc ?? op.dlugosc : b.szerokosc ?? op.szerokosc}
                         onChange={(e) => e.target.value !== '' && zmienBoisko(i, (q) => { const v = Number(e.target.value); if (jedenKosz(q.sport)) q.dlugosc = v === op.dlugosc ? undefined : v; else q.szerokosc = v === op.szerokosc ? undefined : v; })} />
                     </span>
-                    {jedenKosz(b.sport) && <p className="maly">Szerokość = długość linii końcowej (proste łuku 0,90 m od jej końców). „Boczne” = długość linii bocznych od linii końcowej, 0 = bez linii bocznych.</p>}
+                    {(b.sport === 'koszykowka' || b.sport === 'reczna') && (
+                      <label className="wiersz przelacznik"><input type="checkbox" checked={!b.bezSrodka} onChange={(e) => zmienBoisko(i, (q) => { if (e.target.checked) delete q.bezSrodka; else q.bezSrodka = true; })} />
+                        {b.sport === 'koszykowka' ? 'Linia i koło środkowe' : 'Linia środkowa'}</label>
+                    )}
+                    {boiskaGeo[i]?.geo.ostrzezenia.map((o, k) => <p key={k} className="ostrzezenie">⚠ {o}</p>)}
+                    {jedenKosz(b.sport) && <p className="maly">Szerokość = długość linii końcowej (proste łuku 0,90 m od jej końców; przy szerokości poniżej 15 m sam łuk). „Boczne” = długość linii bocznych od linii końcowej, 0 = bez linii bocznych.</p>}
                     {SLUPKI[b.sport] !== undefined && (
                       <span className="pola dwa">
                         słupki od linii [cm]<input type="number" step={1} value={b.slupki ?? SLUPKI[b.sport]}
@@ -322,7 +327,7 @@ export function App() {
                     {(b.dlugosc !== undefined || b.szerokosc !== undefined || b.slupki !== undefined) && (
                       <button onClick={() => zmienBoisko(i, (q) => { delete q.dlugosc; delete q.szerokosc; delete q.slupki; })}>Wymiary wg przepisów</button>
                     )}
-                    {!jedenKosz(b.sport) && (b.dlugosc !== undefined || b.szerokosc !== undefined) && <p className="maly">Zmniejszone boisko: na razie skracane są tylko linie zewnętrzne, pole pod koszem i łuki zostają wg przepisów (czekamy na zasadę zmniejszania).</p>}
+                    {!jedenKosz(b.sport) && (b.dlugosc !== undefined || b.szerokosc !== undefined) && <p className="maly">Zmniejszone boisko: pola przy koszu, bramce i siatce oraz łuki zostają wg przepisów i są ucinane na granicy boiska. Linie ograniczające przy samej krawędzi nawierzchni (do pół płytki) nie są malowane.</p>}
                     </fieldset>
                   </div>
                 );

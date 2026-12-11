@@ -15,9 +15,14 @@ export const SZEROKOSC_LINII = 5; // cm
 export type Pkt = [number, number];
 
 export type Linia =
-  | { typ: 'odcinek'; a: Pkt; b: Pkt; przerywana?: boolean; koncowaKosza?: boolean }
+  | {
+      typ: 'odcinek'; a: Pkt; b: Pkt; przerywana?: boolean; koncowaKosza?: boolean;
+      granicaBoiska?: boolean; // linia boczna/końcowa (pomijana, gdy boisko kończy się na krawędzi nawierzchni)
+      srodkowa?: boolean; // linia środkowa (przełącznik)
+      poza?: boolean; // celowo poza boiskiem (np. linie zmian) – nie przycinamy
+    }
   | { typ: 'luk'; c: Pkt; r: number; od: number; do: number; przerywana?: boolean } // kąty w stopniach
-  | { typ: 'okrag'; c: Pkt; r: number }
+  | { typ: 'okrag'; c: Pkt; r: number; srodkowa?: boolean }
   | { typ: 'pole'; x1: number; x2: number; y1: number; y2: number }; // zamalowany prostokąt (np. strefa neutralna)
 
 export type Sprzet =
@@ -34,6 +39,19 @@ export interface Szablon {
   sprzet: Sprzet[];
   /** Obrys boiska (zewnętrzne krawędzie linii ograniczających) do zaznaczania i wymiarów. */
   granica: { x1: number; x2: number; y1: number; y2: number };
+  /** Ostrzeżenia, gdy elementy wg przepisów nie mieszczą się w boisku. */
+  ostrzezenia: string[];
+}
+
+/** Ramka przycinania: osie linii ograniczających (linie wewnętrzne nie wychodzą poza nią). */
+type Ramka = { x1: number; x2: number; y1: number; y2: number };
+
+export interface OpcjeSzablonu {
+  dlugosc?: number;
+  szerokosc?: number;
+  slupki?: number;
+  /** Bez linii i koła środkowego (przełącznik w karcie boiska). */
+  bezSrodka?: boolean;
 }
 
 export interface OpisSportu {
@@ -87,27 +105,32 @@ function lustroSprzetu(s: Sprzet): Sprzet {
 }
 
 const prostokat = (X: number, Y: number): Linia[] => [
-  { typ: 'odcinek', a: [-X, -Y], b: [X, -Y] }, { typ: 'odcinek', a: [-X, Y], b: [X, Y] },
-  { typ: 'odcinek', a: [-X, -Y], b: [-X, Y] }, { typ: 'odcinek', a: [X, -Y], b: [X, Y] },
+  { typ: 'odcinek', a: [-X, -Y], b: [X, -Y], granicaBoiska: true }, { typ: 'odcinek', a: [-X, Y], b: [X, Y], granicaBoiska: true },
+  { typ: 'odcinek', a: [-X, -Y], b: [-X, Y], granicaBoiska: true }, { typ: 'odcinek', a: [X, -Y], b: [X, Y], granicaBoiska: true },
 ];
 
 /**
  * Połowa strefy kosza (po stronie +x). E = oś linii końcowej (x), Y3 = oś prostych odcinków
  * linii za 3 punkty; s = przyciąganie do siatki.
  */
-function strefaKosza(E: number, krawedzKoncowej: number, Y3: number, s: (v: number) => number): { linie: Linia[]; sprzet: Sprzet[] } {
+function strefaKosza(E: number, krawedzKoncowej: number, Y3: number | null, s: (v: number) => number): { linie: Linia[]; sprzet: Sprzet[] } {
   const bx = s(krawedzKoncowej - 157.5); // środek obręczy 1,575 m od wewn. krawędzi linii końcowej
   const tx = krawedzKoncowej - 120; // czoło tablicy 1,20 m od linii końcowej (wyposażenie, nie linia)
   const R3 = 675 - W; // łuk 6,75 m do zewnętrznej krawędzi linii
   const K = s(245 - W); // boki pola 4,90 m (zewnętrzne krawędzie)
   const F = s(krawedzKoncowej - 580 + W); // linia rzutów wolnych: 5,80 m od linii końcowej do zewn. krawędzi
   const linie: Linia[] = [];
-  // linia za 3 punkty: proste od linii końcowej do łuku, łuk po stronie środka boiska
-  const y3 = Math.min(Y3, R3 - 1);
-  const dx = Math.sqrt(R3 * R3 - y3 * y3);
-  const kat = (Math.asin(y3 / R3) * 180) / Math.PI;
-  linie.push({ typ: 'odcinek', a: [E, -y3], b: [bx - dx, -y3] }, { typ: 'odcinek', a: [E, y3], b: [bx - dx, y3] });
-  linie.push({ typ: 'luk', c: [bx, 0], r: R3, od: 180 - kat, do: 180 + kat });
+  // linia za 3 punkty: proste od linii końcowej do łuku, łuk po stronie środka boiska.
+  // Na boisku węższym niż przepisowe (Y3 = null) sam łuk 6,75 m, ucięty na linii bocznej (jak we wzorze Przemyśl).
+  if (Y3 === null) {
+    linie.push({ typ: 'luk', c: [bx, 0], r: R3, od: 90, do: 270 });
+  } else {
+    const y3 = Math.min(Y3, R3 - 1);
+    const dx = Math.sqrt(R3 * R3 - y3 * y3);
+    const kat = (Math.asin(y3 / R3) * 180) / Math.PI;
+    linie.push({ typ: 'odcinek', a: [E, -y3], b: [bx - dx, -y3] }, { typ: 'odcinek', a: [E, y3], b: [bx - dx, y3] });
+    linie.push({ typ: 'luk', c: [bx, 0], r: R3, od: 180 - kat, do: 180 + kat });
+  }
   // pole ograniczone (prostokąt 4,90 × 5,80)
   linie.push({ typ: 'odcinek', a: [E, -K], b: [F, -K] }, { typ: 'odcinek', a: [E, K], b: [F, K] }, { typ: 'odcinek', a: [F, -K], b: [F, K] });
   // półkole rzutów wolnych (r 1,80 do zewn. krawędzi), od strony środka boiska
@@ -134,10 +157,28 @@ function strefaKosza(E: number, krawedzKoncowej: number, Y3: number, s: (v: numb
 }
 
 /** Tworzy szablon boiska. dlugosc/szerokosc w cm – wymiar pola gry wg definicji danego sportu. */
-export function szablon(sport: SportId, bokCm: number, dlugosc?: number, szerokosc?: number, slupki?: number): Szablon {
+/**
+ * Szablon boiska. Zasada zmniejszania (ustalenie 11.12.2026):
+ * 1. elementy przy koszu, bramce i siatce zostają wg przepisów, zmienia się tylko długość i szerokość,
+ * 2. linie i łuki, które się nie mieszczą, są ucinane na granicy boiska; na węższym boisku łuk za 3 punkty
+ *    bez prostych odcinków,
+ * 3. linie ograniczające nie są malowane, gdy boisko kończy się na krawędzi nawierzchni (geometria.ts),
+ * 4. ostrzeżenie, gdy elementy wg przepisów nie mieszczą się w boisku.
+ */
+export function szablon(sport: SportId, bokCm: number, opcje: OpcjeSzablonu = {}): Szablon {
+  const { t, ramka } = szablonSurowy(sport, bokCm, opcje);
+  let linie = t.linie;
+  if (opcje.bezSrodka) linie = linie.filter((l) => !(l.typ === 'odcinek' || l.typ === 'okrag') || !l.srodkowa);
+  if (ramka) linie = przytnij(linie, ramka);
+  return { ...t, linie, ostrzezenia: ostrzezenia(sport, ramka, t.linie) };
+}
+
+function szablonSurowy(sport: SportId, bokCm: number, opcje: OpcjeSzablonu): { t: Omit<Szablon, 'ostrzezenia'>; ramka: Ramka | null } {
+  const { dlugosc, szerokosc, slupki } = opcje;
   const s = przyciagnij(bokCm);
   const o = opisSportu(sport);
   const L = dlugosc ?? o.dlugosc, S = szerokosc ?? o.szerokosc;
+  const wynik = (t: Omit<Szablon, 'ostrzezenia'>, ramka: Ramka | null) => ({ t, ramka });
   const linie: Linia[] = [];
   const sprzet: Sprzet[] = [];
   const polowa = (l: Linia[], sp: Sprzet[] = []) => {
@@ -150,11 +191,12 @@ export function szablon(sport: SportId, bokCm: number, dlugosc?: number, szeroko
       // wymiar do wewnętrznej krawędzi linii → oś linii o pół szerokości na zewnątrz
       const X = s(L / 2 + W), Y = s(S / 2 + W);
       linie.push(...prostokat(X, Y));
-      linie.push({ typ: 'odcinek', a: [0, -Y], b: [0, Y] }); // linia środkowa
-      linie.push({ typ: 'okrag', c: [0, 0], r: 180 - W }); // koło środkowe r 1,80 do zewn. krawędzi
-      const k = strefaKosza(X, X - W, s(Y - W - 90 - W), s); // proste łuku 0,90 m od wewn. krawędzi linii bocznej
+      linie.push({ typ: 'odcinek', a: [0, -Y], b: [0, Y], srodkowa: true }); // linia środkowa
+      linie.push({ typ: 'okrag', c: [0, 0], r: 180 - W, srodkowa: true }); // koło środkowe r 1,80 do zewn. krawędzi
+      // proste łuku 0,90 m od linii bocznej przepisowego boiska; na węższym sam łuk
+      const k = strefaKosza(X, X - W, S >= o.szerokosc ? s(750 - 90 - W) : null, s);
       polowa(k.linie, k.sprzet);
-      return { linie, sprzet, granica: { x1: -X - W, x2: X + W, y1: -Y - W, y2: Y + W } };
+      return wynik({ linie, sprzet, granica: { x1: -X - W, x2: X + W, y1: -Y - W, y2: Y + W } }, { x1: -X, x2: X, y1: -Y, y2: Y });
     }
     case 'kosz':
     case 'kosz3x3': {
@@ -163,16 +205,17 @@ export function szablon(sport: SportId, bokCm: number, dlugosc?: number, szeroko
       // Kosz jest po stronie +x, łuk w stronę −x.
       const E = s(W); // oś linii końcowej
       const Y = s(S / 2 + W); // końce linii końcowej = osie linii bocznych
-      const k = strefaKosza(E, E - W, s(Y - W - 90 - W), s);
+      const k = strefaKosza(E, E - W, S >= 1500 ? s(750 - 90 - W) : null, s);
       linie.push({ typ: 'odcinek', a: [E, -Y], b: [E, Y], koncowaKosza: true });
       if (L > 0) {
         const D = s(E - W - L - W); // linie boczne długości L od wewn. krawędzi linii końcowej
-        linie.push({ typ: 'odcinek', a: [E, -Y], b: [D, -Y] }, { typ: 'odcinek', a: [E, Y], b: [D, Y] });
-        if (sport === 'kosz3x3') linie.push({ typ: 'odcinek', a: [D, -Y], b: [D, Y] }); // 3x3: boisko zamknięte
+        linie.push({ typ: 'odcinek', a: [E, -Y], b: [D, -Y], granicaBoiska: true }, { typ: 'odcinek', a: [E, Y], b: [D, Y], granicaBoiska: true });
+        if (sport === 'kosz3x3') linie.push({ typ: 'odcinek', a: [D, -Y], b: [D, Y], granicaBoiska: true }); // 3x3: boisko zamknięte
       }
       linie.push(...k.linie);
       sprzet.push(...k.sprzet);
-      return { linie, sprzet, granica: { x1: -Math.max(700, L + W), x2: E + W, y1: -Y - W, y2: Y + W } };
+      const D = L > 0 ? s(E - W - L - W) : -1e9;
+      return wynik({ linie, sprzet, granica: { x1: -Math.max(700, L + W), x2: E + W, y1: -Y - W, y2: Y + W } }, { x1: D, x2: E, y1: -Y, y2: Y });
     }
     case 'siatkowka': {
       const X = s(L / 2 - W), Y = s(S / 2 - W); // linie wchodzą w wymiar 18 × 9
@@ -181,12 +224,12 @@ export function szablon(sport: SportId, bokCm: number, dlugosc?: number, szeroko
       polowa([{ typ: 'odcinek', a: [s(300 - W), -Y], b: [s(300 - W), Y] }]); // linie ataku
       const ys = S / 2 + (slupki ?? 100); // słupki domyślnie 1 m za liniami bocznymi
       sprzet.push({ typ: 'siatka', a: [0, -ys], b: [0, ys] }, { typ: 'slupek', c: [0, -ys], bok: 20 }, { typ: 'slupek', c: [0, ys], bok: 20 });
-      return { linie, sprzet, granica: { x1: -L / 2, x2: L / 2, y1: -S / 2, y2: S / 2 } };
+      return wynik({ linie, sprzet, granica: { x1: -L / 2, x2: L / 2, y1: -S / 2, y2: S / 2 } }, { x1: -X, x2: X, y1: -Y, y2: Y });
     }
     case 'reczna': {
       const X = s(L / 2 - W), Y = s(S / 2 - W);
       linie.push(...prostokat(X, Y));
-      linie.push({ typ: 'odcinek', a: [0, -Y], b: [0, Y] });
+      linie.push({ typ: 'odcinek', a: [0, -Y], b: [0, Y], srodkowa: true });
       const G = X + W; // zewnętrzna krawędź linii bramkowej (po dopasowaniu)
       const sl = s(150); // słupki bramki (wewn. krawędzie 3 m)
       const r6 = 600 - W, r9 = 900 - W; // promienie do zewn. krawędzi linii
@@ -207,9 +250,9 @@ export function szablon(sport: SportId, bokCm: number, dlugosc?: number, szeroko
       polowa(polowaRecznej, [{ typ: 'bramka', x1: G, x2: G + 100, y1: -sl - 8, y2: sl + 8 }]);
       // linie zmian: 15 cm, 4,5 m od linii środkowej, na zewnątrz linii bocznych
       for (const zx of [-s(450), s(450)]) for (const zy of [-1, 1])
-        linie.push({ typ: 'odcinek', a: [zx, zy * (Y + W)], b: [zx, zy * (Y + W + 15)] });
+        linie.push({ typ: 'odcinek', a: [zx, zy * (Y + W)], b: [zx, zy * (Y + W + 15)], poza: true });
       // łuk 9 m przycinamy do linii bocznych
-      return { linie: przytnijLuki(linie, X, Y), sprzet, granica: { x1: -L / 2, x2: L / 2, y1: -S / 2, y2: S / 2 } };
+      return wynik({ linie, sprzet, granica: { x1: -L / 2, x2: L / 2, y1: -S / 2, y2: S / 2 } }, { x1: -X, x2: X, y1: -Y, y2: Y });
     }
     case 'tenis': {
       const X = s(L / 2 - W), Yd = s(S / 2 - W), Ys = s(823 / 2 - W), V = s(640 - W);
@@ -222,7 +265,7 @@ export function szablon(sport: SportId, bokCm: number, dlugosc?: number, szeroko
       linie.push({ typ: 'odcinek', a: [-V, 0], b: [V, 0] }); // środkowa linia serwisowa
       const ys = S / 2 + (slupki ?? 91.4);
       sprzet.push({ typ: 'siatka', a: [0, -ys], b: [0, ys] }, { typ: 'slupek', c: [0, -ys], bok: 15 }, { typ: 'slupek', c: [0, ys], bok: 15 });
-      return { linie, sprzet, granica: { x1: -L / 2, x2: L / 2, y1: -S / 2, y2: S / 2 } };
+      return wynik({ linie, sprzet, granica: { x1: -L / 2, x2: L / 2, y1: -S / 2, y2: S / 2 } }, { x1: -X, x2: X, y1: -Yd, y2: Yd });
     }
     case 'badminton': {
       const X = s(L / 2 - W), Yd = s(S / 2 - W), Ys = s(518 / 2 - W);
@@ -237,7 +280,7 @@ export function szablon(sport: SportId, bokCm: number, dlugosc?: number, szeroko
       ]);
       const ys = S / 2 + (slupki ?? 0);
       sprzet.push({ typ: 'siatka', a: [0, -ys], b: [0, ys] }, { typ: 'slupek', c: [0, -ys], bok: 15 }, { typ: 'slupek', c: [0, ys], bok: 15 });
-      return { linie, sprzet, granica: { x1: -L / 2, x2: L / 2, y1: -S / 2, y2: S / 2 } };
+      return wynik({ linie, sprzet, granica: { x1: -L / 2, x2: L / 2, y1: -S / 2, y2: S / 2 } }, { x1: -X, x2: X, y1: -Yd, y2: Yd });
     }
     case 'pickleball': {
       const X = s(L / 2 - W), Y = s(S / 2 - W), N = s(213.4 - W);
@@ -248,25 +291,85 @@ export function szablon(sport: SportId, bokCm: number, dlugosc?: number, szeroko
       ]);
       const ys = S / 2 + (slupki ?? 30.5);
       sprzet.push({ typ: 'siatka', a: [0, -ys], b: [0, ys] }, { typ: 'slupek', c: [0, -ys], bok: 15 }, { typ: 'slupek', c: [0, ys], bok: 15 });
-      return { linie, sprzet, granica: { x1: -L / 2, x2: L / 2, y1: -S / 2, y2: S / 2 } };
+      return wynik({ linie, sprzet, granica: { x1: -L / 2, x2: L / 2, y1: -S / 2, y2: S / 2 } }, { x1: -X, x2: X, y1: -Y, y2: Y });
     }
   }
 }
 
-/** Łuki (np. 9 m w piłce ręcznej) nie mogą wychodzić poza linie boczne ani bramkowe: przycinamy ich kąty. */
-function przytnijLuki(linie: Linia[], X: number, Y: number): Linia[] {
-  return linie.map((l) => {
-    if (l.typ !== 'luk') return l;
-    const kroki = 720;
-    let od = l.do, doo = l.od;
-    for (let i = 0; i <= kroki; i++) {
-      const a = l.od + ((l.do - l.od) * i) / kroki;
-      const y = l.c[1] + l.r * Math.sin((a * Math.PI) / 180);
-      const x = l.c[0] + l.r * Math.cos((a * Math.PI) / 180);
-      if (Math.abs(y) <= Y + 0.01 && Math.abs(x) <= X + 0.01) { od = Math.min(od, a); doo = Math.max(doo, a); }
+const EPS = 0.01;
+
+/** Przycina linie do ramki boiska (osie linii ograniczających). Łuki: najdłuższy ciągły fragment w ramce. */
+function przytnij(linie: Linia[], r: Ramka): Linia[] {
+  const wRamce = (x: number, y: number) => x >= r.x1 - EPS && x <= r.x2 + EPS && y >= r.y1 - EPS && y <= r.y2 + EPS;
+  const wynik: Linia[] = [];
+  for (const l of linie) {
+    if (l.typ === 'odcinek') {
+      if (l.poza) { wynik.push(l); continue; }
+      const pozioma = Math.abs(l.a[1] - l.b[1]) < EPS;
+      if (pozioma) {
+        const y = l.a[1];
+        if (y < r.y1 - EPS || y > r.y2 + EPS) continue;
+        const c = (v: number) => Math.min(Math.max(v, r.x1), r.x2); // zachowujemy kierunek odcinka
+        const xa = c(l.a[0]), xb = c(l.b[0]);
+        if (Math.abs(xb - xa) > EPS) wynik.push({ ...l, a: [xa, y], b: [xb, y] });
+      } else {
+        const x = l.a[0];
+        if (x < r.x1 - EPS || x > r.x2 + EPS) continue;
+        const c = (v: number) => Math.min(Math.max(v, r.y1), r.y2);
+        const ya = c(l.a[1]), yb = c(l.b[1]);
+        if (Math.abs(yb - ya) > EPS) wynik.push({ ...l, a: [x, ya], b: [x, yb] });
+      }
+    } else if (l.typ === 'luk' || l.typ === 'okrag') {
+      const od = l.typ === 'luk' ? l.od : 0, doo = l.typ === 'luk' ? l.do : 360;
+      const n = Math.max(90, Math.ceil(Math.abs(doo - od) * 4));
+      const k = (i: number) => od + ((doo - od) * i) / n;
+      const wew = Array.from({ length: n + 1 }, (_, i) => {
+        const a = (k(i) * Math.PI) / 180;
+        return wRamce(l.c[0] + l.r * Math.cos(a), l.c[1] + l.r * Math.sin(a));
+      });
+      if (wew.every(Boolean)) { wynik.push(l); continue; }
+      // najdłuższy ciągły fragment w ramce (dla okręgu z zawinięciem przez 0°)
+      let best: [number, number] | null = null;
+      const N = l.typ === 'okrag' ? 2 * n : n;
+      let start = -1;
+      for (let i = 0; i <= N; i++) {
+        const w = wew[i % (n + 1)] && i <= N;
+        if (w && start < 0) start = i;
+        if ((!w || i === N) && start >= 0) {
+          const end = w ? i : i - 1;
+          if (end > start && (!best || end - start > best[1] - best[0])) best = [start, Math.min(end, start + n)];
+          start = -1;
+        }
+      }
+      if (best) wynik.push({ typ: 'luk', c: l.c, r: l.r, od: k(best[0]), do: k(best[1]), przerywana: l.typ === 'luk' ? l.przerywana : undefined });
+    } else if (l.typ === 'pole') {
+      if (wRamce(l.x1, l.y1) && wRamce(l.x2, l.y2)) wynik.push(l);
     }
-    return od <= doo ? { ...l, od, do: doo } : l;
-  });
+  }
+  return wynik;
+}
+
+/** Ostrzeżenia, gdy elementy wg przepisów nie mieszczą się w zmniejszonym boisku (zasada 4). */
+function ostrzezenia(sport: SportId, r: Ramka | null, linie: Linia[]): string[] {
+  if (!r) return [];
+  const w: string[] = [];
+  const X = r.x2;
+  const luki = linie.filter((l): l is Extract<Linia, { typ: 'luk' }> => l.typ === 'luk');
+  const zasieg = (pred: (l: Extract<Linia, { typ: 'luk' }>) => boolean) =>
+    Math.min(...luki.filter(pred).map((l) => Math.abs(l.c[0]) - l.r), Infinity);
+  if (sport === 'koszykowka') {
+    if (zasieg((l) => Math.abs(l.r - (675 - W)) < 1e-6) < 0) w.push('Łuki za 3 punkty obu koszy zachodzą na siebie za linią środkową.');
+    if (zasieg((l) => Math.abs(l.r - (180 - W)) < 1e-6 && l.c[0] > 0) < 180) w.push('Półkola rzutów wolnych sięgają koła środkowego.');
+  }
+  if (sport === 'reczna') {
+    if (zasieg((l) => Math.abs(l.r - (600 - W)) < 1e-6) < 0) w.push('Pola bramkowe (6 m) sięgają linii środkowej.');
+    else if (zasieg((l) => Math.abs(l.r - (900 - W)) < 1e-6) < 0) w.push('Linie rzutów wolnych (9 m) zachodzą na siebie za linią środkową.');
+  }
+  if (sport === 'siatkowka' && X < 300) w.push('Linie ataku (3 m) nie mieszczą się w boisku.');
+  if (sport === 'tenis' && X < 640) w.push('Linie serwisowe (6,40 m) nie mieszczą się w boisku.');
+  if (sport === 'badminton' && X < 200) w.push('Krótkie linie serwisu nie mieszczą się w boisku.');
+  if (sport === 'pickleball' && X < 213.4) w.push('Strefa bez woleja (2,13 m) nie mieści się w boisku.');
+  return w;
 }
 
 /** Punkty łuku (do rysowania i PDF) – łamana co ok. 2 stopnie. */

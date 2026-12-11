@@ -125,3 +125,41 @@ describe('zmiana rozmiaru uchwytami', () => {
     expect([n.x2, n.y2]).toEqual([100, 62]);
   });
 });
+
+describe('zasada zmniejszania (11.12.2026) na wzorze Przemyśl', () => {
+  // nawierzchnia 77 × 42 płytek, boisko do koszykówki na całej nawierzchni
+  const projekt = { modelId: 'C2', kolorTla: 'A', obrys: [{ tryb: 'dodaj' as const, x: 0, y: 0, w: 77, h: 42 }], strefy: [] };
+  const siatka = zbudujSiatke(projekt);
+  const b = { sport: 'koszykowka' as const, x2: 77, y2: 42, obrot: 0 as const, farba: 'bialy', dlugosc: 1972.74, szerokosc: 1076.04 };
+  const t = szablon('koszykowka', BOK, { dlugosc: b.dlugosc, szerokosc: b.szerokosc });
+  it('pole trzech sekund i łuk 6,75 m wg przepisów, łuk bez prostych odcinków', () => {
+    expect(t.linie.some((l) => l.typ === 'luk' && Math.abs(l.r - 672.5) < 1e-6)).toBe(true);
+    const proste3 = t.linie.filter((l) => l.typ === 'odcinek' && Math.abs(l.a[1] - l.b[1]) < 1e-6 && Math.abs(Math.abs(l.a[1]) - 653.31) < 1);
+    expect(proste3).toHaveLength(0);
+  });
+  it('łuk jest ucięty na linii bocznej', () => {
+    const luk = t.linie.find((l) => l.typ === 'luk' && Math.abs(l.r - 672.5) < 1e-6 && l.c[0] > 0)!;
+    if (luk.typ !== 'luk') throw new Error();
+    const Y = Math.max(...t.linie.filter((l) => l.typ === 'odcinek').map((l) => (l.typ === 'odcinek' ? Math.abs(l.a[1]) : 0)));
+    for (const k of [luk.od, luk.do]) expect(Math.abs(luk.r * Math.sin((k * Math.PI) / 180))).toBeLessThanOrEqual(Y + 0.5);
+    expect(t.ostrzezenia).toEqual([]);
+  });
+  it('linie ograniczające przy krawędzi nawierzchni nie są malowane', () => {
+    const g = boiskoNaRysunku(b, BOK, siatka);
+    const przyKrawedzi = g.linie.filter((l) => {
+      if (l.punkty.length !== 2) return false;
+      const [[x1, y1], [x2, y2]] = l.punkty;
+      const pion = Math.abs(x1 - x2) < 1e-6, poziom = Math.abs(y1 - y2) < 1e-6;
+      return (pion && (x1 <= 0.5 || x1 >= 76.5) && Math.abs(y1 - y2) > 20) || (poziom && (y1 <= 0.5 || y1 >= 41.5) && Math.abs(x1 - x2) > 20);
+    });
+    expect(przyKrawedzi).toHaveLength(0);
+  });
+  it('przełącznik usuwa linię i koło środkowe', () => {
+    const bez = szablon('koszykowka', BOK, { bezSrodka: true });
+    expect(bez.linie.some((l) => l.typ === 'okrag')).toBe(false);
+    expect(bez.linie.length).toBe(szablon('koszykowka', BOK).linie.length - 2);
+  });
+  it('ostrzega, gdy łuki obu koszy zachodzą na siebie', () => {
+    expect(szablon('koszykowka', BOK, { dlugosc: 1500 }).ostrzezenia.length).toBeGreaterThan(0);
+  });
+});

@@ -15,6 +15,7 @@ export interface BoiskoNaRysunku {
   linie: Lamana[];
   sprzet: { typ: Sprzet['typ']; punkty: Pkt[] }[]; // wielokąty / odcinki w płytkach
   granica: Pkt[]; // 4 narożniki w płytkach
+  ostrzezenia: string[];
 }
 
 export function transformacja(b: Boisko, bokCm: number) {
@@ -104,9 +105,39 @@ export function dopasujDoKolorow(t: Szablon, b: Boisko, bokCm: number, s: Siatka
   return { ...t, linie };
 }
 
+/**
+ * Zasada 3 (11.12.2026): linia ograniczająca, która leży najwyżej pół płytki od krawędzi nawierzchni,
+ * nie jest malowana – krawędź nawierzchni jest linią.
+ */
+export function bezLiniiNaKrawedzi(t: Szablon, b: Boisko, bokCm: number, s: Siatka): Szablon {
+  const T = transformacja(b, bokCm);
+  const srodek = T([0, 0]);
+  const jest = (x: number, y: number) => {
+    const i = x - s.x0, j = y - s.y0;
+    return i >= 0 && j >= 0 && i < s.w && j < s.h && s.komorki[j * s.w + i] >= 0;
+  };
+  const linie = t.linie.filter((l) => {
+    if (l.typ !== 'odcinek' || !l.granicaBoiska) return true;
+    const A = T(l.a), B = T(l.b);
+    const pion = Math.abs(A[0] - B[0]) < 1e-6; // linia pionowa na rysunku
+    const os = pion ? 0 : 1;
+    const c = A[os];
+    const kier = Math.sign(c - srodek[os]) || 1;
+    const zew = kier > 0 ? Math.floor(c + 0.5) : Math.ceil(c - 0.5) - 1; // płytka za linią (do pół płytki dalej)
+    const [u1, u2] = [A[1 - os], B[1 - os]].sort((p, q) => p - q);
+    let poza = 0, wszystkie = 0;
+    for (let r = Math.floor(u1); r < Math.ceil(u2); r++) {
+      wszystkie++;
+      if (!(pion ? jest(zew, r) : jest(r, zew))) poza++;
+    }
+    return !(wszystkie > 0 && poza >= wszystkie / 2);
+  });
+  return linie.length === t.linie.length ? t : { ...t, linie };
+}
+
 export function boiskoNaRysunku(b: Boisko, bokCm: number, siatka?: Siatka): BoiskoNaRysunku {
-  const t0 = szablon(b.sport, bokCm, b.dlugosc, b.szerokosc, b.slupki);
-  const t = siatka ? dopasujDoKolorow(t0, b, bokCm, siatka) : t0;
+  const t0 = szablon(b.sport, bokCm, { dlugosc: b.dlugosc, szerokosc: b.szerokosc, slupki: b.slupki, bezSrodka: b.bezSrodka });
+  const t = siatka ? bezLiniiNaKrawedzi(dopasujDoKolorow(t0, b, bokCm, siatka), b, bokCm, siatka) : t0;
   const T = transformacja(b, bokCm);
   const linie: Lamana[] = t.linie.map((l) => {
     if (l.typ === 'odcinek') return { punkty: [T(l.a), T(l.b)], przerywana: l.przerywana, koncowaKosza: l.koncowaKosza };
@@ -124,7 +155,7 @@ export function boiskoNaRysunku(b: Boisko, bokCm: number, siatka?: Siatka): Bois
     }
   });
   const g = t.granica;
-  return { linie, sprzet, granica: prost(g.x1, g.y1, g.x2, g.y2).map(T) };
+  return { linie, sprzet, granica: prost(g.x1, g.y1, g.x2, g.y2).map(T), ostrzezenia: t.ostrzezenia };
 }
 
 /** Czy dwa odcinki leżą na tej samej prostej osi rysunku i zachodzą na siebie. */

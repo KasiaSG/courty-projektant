@@ -28,6 +28,7 @@ Pełne ustalenia są w projekcie claude.ai „Schematy boisk” (dokument „Spe
 - Dopasowanie do siatki: parzysta liczba płytek → oś boiska na łączeniu płytek, nieparzysta → przez środek płytki. Każda linia prosta na najbliższym łączeniu albo środku płytki, symetrycznie względem osi (maks. 6,4 cm). Łuki: środek dopasowany, promień wg przepisów.
 - Linia, która wypada przy granicy dwóch kolorów płytek (do pół płytki, potwierdzone), leży dokładnie na łączeniu płytek na tej granicy; końce sąsiednich linii i łuki idą za nią.
 - Sporty: koszykówka (2 układy; pełne boisko + strefa kosza), siatkówka, piłka ręczna, badminton, tenis, pickleball. Znaczniki FIBA przy polu trzech sekund rysujemy.
+- Zmniejszanie boisk (11.12.2026, wzór Przemyśl): (1) elementy przy koszu, bramce i siatce wg przepisów, zmienia się tylko długość i szerokość; (2) linie i łuki, które się nie mieszczą, ucinane na granicy boiska, na węższym boisku łuk za 3 pkt bez prostych odcinków; (3) linie ograniczające do pół płytki od krawędzi nawierzchni nie są malowane; (4) ostrzeżenie zamiast skalowania. Linia i koło środkowe – przełącznik w karcie boiska.
 - Linia końcowa dodatkowego kosza nie jest malowana, gdy pokrywa się z linią innego boiska; przy jedynym boisku (3x3) jest malowana.
 - Kosz: tylko tablica z obręczą (bez podstawy). Wysięg kosza (różne długości) – kolejny etap. Słupki: położenie ustala projektant (tuleje montuje firma).
 
