@@ -9,6 +9,10 @@ import { dlugoscSetne, formatCm, tytulProjektu } from '../calc/wymiary';
 import type { Projekt } from '../model/projekt';
 import type { BoiskoNaRysunku } from '../sporty/geometria';
 import { SZEROKOSC_LINII, type Pkt } from '../sporty/szablony';
+import logoFirmy from '../../dane/logo-firmy.svg?raw';
+import { osadzSvg } from './svg';
+
+const logo = osadzSvg(logoFirmy);
 
 export const CZCIONKA = 'DejaVu';
 const ROZ = '#c2185b'; // kolor wymiarów (różowy jak na wzorach)
@@ -22,9 +26,11 @@ interface Props {
   model: ModelPlytki;
   siatka: Siatka;
   zest: Zestawienie;
-  boiska: { geo: BoiskoNaRysunku; kolor: string }[];
+  boiska: { geo: BoiskoNaRysunku; kolor: string; kontrolne?: boolean }[];
   legenda: LiniaLegendy[];
   kolorEkranu: (indeks: string) => string;
+  logo?: { html: string; transform: string; x1: number; y1: number; x2: number; y2: number; wysCm: number };
+  glowny?: { x: number; y: number; w: number; h: number };
 }
 
 type Prost = { x: number; y: number; w: number; h: number };
@@ -215,7 +221,49 @@ function WidokRzutu({ p, obszar, siatka: pokazSiatke, podpis }: { p: Props; obsz
       {podpis && <T x={obszar.x + obszar.w / 2} y={obszar.y + 4} r={3} b k="middle">{podpis}</T>}
       <g transform={`translate(${ox} ${oy}) scale(${k})`}>
         <Rzut s={s} model={model} boiska={p.boiska} siatka={pokazSiatke} kolorEkranu={p.kolorEkranu} k={k} />
+        {p.logo && <g transform={p.logo.transform} dangerouslySetInnerHTML={{ __html: p.logo.html }} />}
       </g>
+      {/* wymiary logo inwestora: szerokość, wysokość i odległość od krawędzi głównego prostokąta */}
+      {pokazSiatke && p.logo && (() => {
+        const L = p.logo, g = p.glowny;
+        const cm = (t: number) => String(Math.round(t * model.bokPlytkiCm));
+        return (
+          <g>
+            <Wymiar a={X(L.x1)} b={X(L.x2)} poz={Y(L.y1) - 3} opis={cm(L.x2 - L.x1)} r={2} />
+            <Wymiar pion a={Y(L.y1)} b={Y(L.y2)} poz={X(L.x1) - 3} opis={cm(L.y2 - L.y1)} r={2} />
+            {g && <Wymiar a={X(g.x)} b={X(L.x1)} poz={Y(L.y2) + 3} opis={cm(L.x1 - g.x)} r={1.8} />}
+            {g && <Wymiar pion a={Y(g.y)} b={Y(L.y1)} poz={X(L.x2) + 3} opis={cm(L.y1 - g.y)} r={1.8} />}
+          </g>
+        );
+      })()}
+      {/* wymiary kontrolne linii (na jednym boisku każdego sportu, w cm bez płytek) */}
+      {pokazSiatke && p.boiska.filter((b) => b.kontrolne).flatMap((b, i) => b.geo.wymiary.map((w, j) => {
+        const P = (q: Pkt): Pkt => [X(q[0]), Y(q[1])];
+        if (w.typ === 'promien') {
+          const [cx, cy] = P(w.c), [ex, ey] = P(w.e);
+          const kat = (Math.atan2(ey - cy, ex - cx) * 180) / Math.PI;
+          const czyt = kat > 90 || kat < -90 ? kat + 180 : kat; // tekst nie do góry nogami
+          return (
+            <g key={`wk${i}-${j}`}>
+              <line x1={cx} y1={cy} x2={ex} y2={ey} stroke={ROZ} strokeWidth={0.15} />
+              <circle cx={cx} cy={cy} r={0.35} fill={ROZ} />
+              <polygon points={(() => { const d = Math.hypot(ex - cx, ey - cy) || 1, ux = (ex - cx) / d, uy = (ey - cy) / d; return `${ex},${ey} ${ex - 1.6 * ux - 0.5 * uy},${ey - 1.6 * uy + 0.5 * ux} ${ex - 1.6 * ux + 0.5 * uy},${ey - 1.6 * uy - 0.5 * ux}`; })()} fill={ROZ} />
+              <T x={(cx + ex) / 2} y={(cy + ey) / 2 - 0.7} r={2} k="middle" c={ROZ} obrot={czyt}>{w.opis}</T>
+            </g>
+          );
+        }
+        const [a1, a2] = P(w.p1), [b1, b2] = P(w.p2), [c1, c2] = P(w.q1), [d1, d2] = P(w.q2);
+        const poziomo = Math.abs(c2 - d2) < 1e-6;
+        return (
+          <g key={`wk${i}-${j}`}>
+            <line x1={a1} y1={a2} x2={c1} y2={c2} stroke={ROZ} strokeWidth={0.1} />
+            <line x1={b1} y1={b2} x2={d1} y2={d2} stroke={ROZ} strokeWidth={0.1} />
+            {poziomo
+              ? <Wymiar a={Math.min(c1, d1)} b={Math.max(c1, d1)} poz={c2} opis={w.opis} r={2} />
+              : <Wymiar pion a={Math.min(c2, d2)} b={Math.max(c2, d2)} poz={c1} opis={w.opis} r={2} />}
+          </g>
+        );
+      }))}
       {/* linie pomocnicze wymiarów */}
       {kx.map((v, i) => <line key={`lx${i}`} x1={X(v)} y1={dol + 1} x2={X(v)} y2={dol + 8} stroke={ROZ} strokeWidth={0.12} />)}
       {ky.map((v, i) => <line key={`ly${i}`} x1={lewo - 1} y1={Y(v)} x2={lewo - 8} y2={Y(v)} stroke={ROZ} strokeWidth={0.12} />)}
@@ -237,10 +285,11 @@ export const Arkusz = forwardRef<SVGSVGElement, Props>(function Arkusz(p, ref) {
   const M = 10; // ramka wewnętrzna
   const tytul = `Plan boiska ${tytulProjektu(projekt.obrys, model)}${a.miejscowosc ? ' ' + a.miejscowosc : ''}`;
 
-  // tabelka rysunkowa w prawym dolnym rogu
-  const tab: Prost = { x: W - M - 140, y: H - M - 64, w: 140, h: 64 };
-  // kolumna opisów: po lewej (poziomo) albo pas na dole (pionowo)
-  const kol: Prost = pion ? { x: M, y: H - M - 100, w: tab.x - M - 4, h: 100 } : { x: M, y: M, w: 88, h: H - 2 * M };
+  // tabelka rysunkowa w dwóch częściach obok siebie, niska (więcej miejsca na rysunek)
+  const TH = 34;
+  const tab: Prost = pion ? { x: M, y: H - M - TH, w: W - 2 * M, h: TH } : { x: W - M - 250, y: H - M - TH, w: 250, h: TH };
+  // kolumna opisów: po lewej (poziomo) albo pas nad tabelką (pionowo)
+  const kol: Prost = pion ? { x: M, y: tab.y - 70, w: W - 2 * M, h: 70 } : { x: M, y: M, w: 88, h: H - 2 * M };
   // obszar rysunku: wybieramy większy z dwóch prostokątów omijających tabelkę
   const rys: Prost = pion
     ? { x: M + 2, y: M + 13, w: W - 2 * M - 4, h: kol.y - M - 17 }
@@ -277,7 +326,7 @@ export const Arkusz = forwardRef<SVGSVGElement, Props>(function Arkusz(p, ref) {
   let y = kol.y + 9;
   // nagłówek zawsze w lewym górnym rogu arkusza
   opisy.push(<T key="nagl" x={M + 2} y={M + 9} r={6} b>{`${model.nazwa} - wersja ${a.wersja ?? 1}`}</T>);
-  if (!pion) y += 10; else y -= 2;
+  if (!pion) y += 10; else y -= 3;
   if (p.legenda.length) {
     opisy.push(<T key="ll" x={kol.x + 2} y={y} r={2.6} b>LINIE (kolor farby, szer. 5 cm)</T>);
     y += 4.5;
@@ -294,13 +343,16 @@ export const Arkusz = forwardRef<SVGSVGElement, Props>(function Arkusz(p, ref) {
     }
     y += 3;
   }
-  // zestawienie
-  opisy.push(<T key="zt" x={kol.x + 2} y={y} r={2.6} b>ZESTAWIENIE MATERIAŁÓW</T>);
+  // zestawienie (w pionie w prawej połowie pasa, legenda i historia w lewej)
+  const yLewa = y;
+  const zx = pion ? kol.x + kol.w / 2 + 2 : kol.x, zw = pion ? kol.w / 2 - 2 : kol.w;
+  if (pion) y = kol.y + 6;
+  opisy.push(<T key="zt" x={zx + 2} y={y} r={2.6} b>ZESTAWIENIE MATERIAŁÓW</T>);
   y += 4.5;
-  const xI = kol.x + 2, xN = kol.x + 22, xQ = kol.x + kol.w - 1;
+  const xI = zx + 2, xN = zx + 22, xQ = zx + zw - 1;
   opisy.push(<T key="zh1" x={xI} y={y} r={1.9} c="#555">Indeks</T>, <T key="zh2" x={xN} y={y} r={1.9} c="#555">Nazwa</T>, <T key="zh3" x={xQ} y={y} r={1.9} k="end" c="#555">Ilość</T>);
   y += 1.2;
-  opisy.push(<line key="zl" x1={kol.x + 1} y1={y} x2={xQ} y2={y} stroke="#999" strokeWidth={0.15} />);
+  opisy.push(<line key="zl" x1={zx + 1} y1={y} x2={xQ} y2={y} stroke="#999" strokeWidth={0.15} />);
   y += 3.6;
   const wiersz = (key: string, ind: string, nazwa: string, il: string, ekran?: string, b?: boolean) => {
     const linie = zawin(nazwa, ekran ? 36 : 40);
@@ -315,14 +367,15 @@ export const Arkusz = forwardRef<SVGSVGElement, Props>(function Arkusz(p, ref) {
     y += 2.8 * linie.length + 1.4;
   };
   for (const q of zest.pozycje.filter((q) => q.rodzaj === 'plytka')) wiersz(q.indeks, q.indeks, q.nazwa, `${fmtSzt(q.ilosc)} szt.`, q.ekran);
-  opisy.push(<line key="zr" x1={kol.x + 1} y1={y - 2.4} x2={xQ} y2={y - 2.4} stroke="#1d2321" strokeWidth={0.25} />);
+  opisy.push(<line key="zr" x1={zx + 1} y1={y - 2.4} x2={xQ} y2={y - 2.4} stroke="#1d2321" strokeWidth={0.25} />);
   y += 0.6;
   wiersz('razem', '', 'Płytki razem', `${fmtSzt(zest.plytkiRazem)} szt.`, undefined, true);
   for (const q of zest.pozycje.filter((q) => q.rodzaj !== 'plytka')) wiersz(q.indeks, q.indeks, q.nazwa, `${fmtSzt(q.ilosc)} szt.`);
-  opisy.push(<T key="zu" x={kol.x + 2} y={y + 0.5} r={1.8} c="#555">Ilości dokładnie z rysunku, bez zapasu.</T>);
+  opisy.push(<T key="zu" x={zx + 2} y={y + 0.5} r={1.8} c="#555">Ilości dokładnie z rysunku, bez zapasu.</T>);
   y += 7;
   // historia zmian
   const hist = (a.historia ?? []).filter((h) => h.wersja || h.opis);
+  if (pion) y = yLewa;
   if (hist.length) {
     opisy.push(<T key="ht" x={kol.x + 2} y={y} r={2.6} b>HISTORIA ZMIAN</T>);
     y += 4.5;
@@ -336,7 +389,8 @@ export const Arkusz = forwardRef<SVGSVGElement, Props>(function Arkusz(p, ref) {
   const f = katalog.firma;
   const tx = tab.x, ty = tab.y, tw = tab.w;
   const pola: [string, string][] = [['INWESTOR:', a.inwestor ?? ''], ['ADRES BUDOWY:', a.adresBudowy ?? ''], ['PRZEDMIOT:', a.przedmiot ?? '']];
-  const klauzula = zawin(f.klauzula, 52);
+  const cz1 = tw * 0.52; // szerokość pierwszej części tabelki
+  const klauzula = zawin(f.klauzula, Math.floor((cz1 - 48) / 0.72));
 
   return (
     <svg ref={ref} xmlns="http://www.w3.org/2000/svg" viewBox={`0 0 ${W} ${H}`} width={`${W}mm`} height={`${H}mm`} className="arkusz">
@@ -351,32 +405,34 @@ export const Arkusz = forwardRef<SVGSVGElement, Props>(function Arkusz(p, ref) {
       {pion && <line x1={M} y1={kol.y - 2} x2={W - M} y2={kol.y - 2} stroke="#000" strokeWidth={0.25} />}
       {opisy}
       <g>
-        <rect x={tx} y={ty} width={tw} height={tab.h} fill="#ffffff" stroke="#000" strokeWidth={0.5} />
-        {/* firma i klauzula */}
-        <T x={tx + 3} y={ty + 6.5} r={5} b>{f.nazwa}</T>
-        <T x={tx + 3} y={ty + 10.5} r={2.4}>{`PŁYTKI ${model.nazwa.toUpperCase()}`}</T>
-        <T x={tx + 3} y={ty + 14} r={1.9}>{f.adres}</T>
-        <line x1={tx + 56} y1={ty} x2={tx + 56} y2={ty + 16} stroke="#000" strokeWidth={0.25} />
-        {klauzula.map((t, i) => <T key={i} x={tx + 58} y={ty + 4 + i * 2.4} r={1.6}>{t}</T>)}
-        <line x1={tx} y1={ty + 16} x2={tx + tw} y2={ty + 16} stroke="#000" strokeWidth={0.25} />
+        <rect x={tx} y={ty} width={tw} height={TH} fill="#ffffff" stroke="#000" strokeWidth={0.5} />
+        {/* część 1: firma, klauzula, inwestor, adres, przedmiot */}
+        <g transform={`translate(${tx + 2} ${ty + 1.5}) scale(${42 / logo.w})`} dangerouslySetInnerHTML={{ __html: logo.html }} />
+        <T x={tx + 46} y={ty + 5} r={2.3} b>{`PŁYTKI ${model.nazwa.toUpperCase()}`}</T>
+        <T x={tx + 46} y={ty + 8.3} r={1.8}>{f.adres}</T>
+        {klauzula.map((t, i) => <T key={i} x={tx + 46} y={ty + 11 + i * 2} r={1.4} c="#444">{t}</T>)}
+        <line x1={tx} y1={ty + 16} x2={tx + cz1} y2={ty + 16} stroke="#000" strokeWidth={0.25} />
         {pola.map(([e, w], i) => (
           <g key={e}>
-            <T x={tx + 3} y={ty + 20.5 + i * 5.5} r={2} c={ROZ}>{e}</T>
-            <T x={tx + 28} y={ty + 20.5 + i * 5.5} r={2.3}>{w}</T>
-            <line x1={tx} y1={ty + 22 + i * 5.5} x2={tx + tw} y2={ty + 22 + i * 5.5} stroke="#000" strokeWidth={0.15} />
+            <T x={tx + 2} y={ty + 20.3 + i * 6} r={1.9} c={ROZ}>{e}</T>
+            <T x={tx + 26} y={ty + 20.3 + i * 6} r={2.3}>{w}</T>
+            {i < 2 && <line x1={tx} y1={ty + 22 + i * 6} x2={tx + cz1} y2={ty + 22 + i * 6} stroke="#000" strokeWidth={0.15} />}
           </g>
         ))}
-        <T x={tx + tw / 2} y={ty + 38.5} r={2.6} k="middle">BOISKO Courty</T>
-        <T x={tx + tw / 2} y={ty + 44.5} r={4.2} b k="middle">{tytul}</T>
-        <T x={tx + tw / 2} y={ty + 49.5} r={2.6} k="middle" c={ROZ}>{a.podtytul ?? 'RZUT POGLĄDOWY'}</T>
-        <line x1={tx} y1={ty + 52} x2={tx + tw} y2={ty + 52} stroke="#000" strokeWidth={0.25} />
-        {[['Opracował:', a.autor ?? ''], ['Data:', a.data ?? ''], ['Nr rys.:', a.nrRysunku ?? ''], ['Wersja:', String(a.wersja ?? 1)]].map(([e, w], i, arr) => {
-          const cw = tw / arr.length;
+        <line x1={tx + cz1} y1={ty} x2={tx + cz1} y2={ty + TH} stroke="#000" strokeWidth={0.4} />
+        {/* część 2: tytuł, opracował, data, nr rysunku, wersja */}
+        <T x={tx + cz1 + (tw - cz1) / 2} y={ty + 5.5} r={2.4} k="middle">BOISKO Courty</T>
+        <T x={tx + cz1 + (tw - cz1) / 2} y={ty + 12} r={4.2} b k="middle">{tytul}</T>
+        <T x={tx + cz1 + (tw - cz1) / 2} y={ty + 17.5} r={2.5} k="middle" c={ROZ}>{a.podtytul ?? 'RZUT POGLĄDOWY'}</T>
+        <line x1={tx + cz1} y1={ty + 21} x2={tx + tw} y2={ty + 21} stroke="#000" strokeWidth={0.25} />
+        {[['Opracował:', a.autor ?? ''], ['Data:', a.data ?? ''], ['Nr rys.:', a.nrRysunku ?? ''], ['Wersja:', String(a.wersja ?? 1)]].map(([e, w], i) => {
+          const szer = [0.4, 0.2, 0.25, 0.15].map((q) => q * (tw - cz1));
+          const x0 = tx + cz1 + szer.slice(0, i).reduce((u, v) => u + v, 0);
           return (
             <g key={e}>
-              {i > 0 && <line x1={tx + i * cw} y1={ty + 52} x2={tx + i * cw} y2={ty + tab.h} stroke="#000" strokeWidth={0.15} />}
-              <T x={tx + i * cw + 2} y={ty + 55.8} r={1.7} c="#555">{e}</T>
-              <T x={tx + i * cw + 2} y={ty + 60.5} r={2.3}>{w}</T>
+              {i > 0 && <line x1={x0} y1={ty + 21} x2={x0} y2={ty + TH} stroke="#000" strokeWidth={0.15} />}
+              <T x={x0 + 1.5} y={ty + 24.8} r={1.7} c="#555">{e}</T>
+              <T x={x0 + 1.5} y={ty + 30.5} r={2.3}>{w}</T>
             </g>
           );
         })}

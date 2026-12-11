@@ -16,6 +16,8 @@ export interface BoiskoNaRysunku {
   sprzet: { typ: Sprzet['typ']; punkty: Pkt[] }[]; // wielokąty / odcinki w płytkach
   granica: Pkt[]; // 4 narożniki w płytkach
   ostrzezenia: string[];
+  /** Wymiary kontrolne linii w płytkach (p – mierzone punkty, q – końce linii wymiarowej). */
+  wymiary: ({ typ: 'odl'; p1: Pkt; p2: Pkt; q1: Pkt; q2: Pkt; opis: string } | { typ: 'promien'; c: Pkt; e: Pkt; opis: string })[];
 }
 
 export function transformacja(b: Boisko, bokCm: number) {
@@ -155,7 +157,20 @@ export function boiskoNaRysunku(b: Boisko, bokCm: number, siatka?: Siatka): Bois
     }
   });
   const g = t.granica;
-  return { linie, sprzet, granica: prost(g.x1, g.y1, g.x2, g.y2).map(T), ostrzezenia: t.ostrzezenia };
+  const wymiary = t.wymiary.map((w) => {
+    if (w.typ === 'promien') {
+      const k = (w.kat * Math.PI) / 180;
+      return { typ: 'promien' as const, c: T(w.c), e: T([w.c[0] + w.r * Math.cos(k), w.c[1] + w.r * Math.sin(k)]), opis: `R${Math.round(w.r + 2.5)}` };
+    }
+    const dx = w.b[0] - w.a[0], dy = w.b[1] - w.a[1], d = Math.hypot(dx, dy) || 1;
+    const n: Pkt = [(dy / d) * w.odsun, (-dx / d) * w.odsun];
+    return {
+      typ: 'odl' as const, p1: T(w.a), p2: T(w.b),
+      q1: T([w.a[0] + n[0], w.a[1] + n[1]]), q2: T([w.b[0] + n[0], w.b[1] + n[1]]),
+      opis: String(Math.round(d + w.dodaj)),
+    };
+  });
+  return { linie, sprzet, granica: prost(g.x1, g.y1, g.x2, g.y2).map(T), ostrzezenia: t.ostrzezenia, wymiary };
 }
 
 /** Czy dwa odcinki leżą na tej samej prostej osi rysunku i zachodzą na siebie. */

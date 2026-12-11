@@ -26,11 +26,12 @@ interface Props {
   onPrzesunBoisko: (i: number, dx2: number, dy2: number) => void;
   onZmienBoisko: (i: number, b: Boisko) => void;
   onNarysuj: (r: ProstokatPlytek) => void;
+  logo?: { html: string; transform: string };
 }
 
 const GRAFIT = '#4A5052';
 
-export function Rzut({ projekt, siatka: s, katalog, model, narzedzie, pokazSiatke, spacja, zaznaczenie, boiska, trybBoisk, onWybierzBoisko, onPrzesunBoisko, onZmienBoisko, onNarysuj }: Props) {
+export function Rzut({ projekt, siatka: s, katalog, model, narzedzie, pokazSiatke, spacja, zaznaczenie, boiska, trybBoisk, onWybierzBoisko, onPrzesunBoisko, onZmienBoisko, onNarysuj, logo }: Props) {
   const svg = useRef<SVGSVGElement>(null);
   const [start, setStart] = useState<{ x: number; y: number } | null>(null);
   const [kursor, setKursor] = useState<{ x: number; y: number } | null>(null);
@@ -208,6 +209,7 @@ export function Rzut({ projekt, siatka: s, katalog, model, narzedzie, pokazSiatk
       {pokazSiatke && (
         <rect x={s.x0} y={s.y0} width={s.w} height={s.h} fill="url(#siatka)" clipPath="url(#obrysClip)" pointerEvents="none" />
       )}
+      {logo && <g pointerEvents="none" transform={logo.transform} dangerouslySetInnerHTML={{ __html: logo.html }} />}
       <g pointerEvents="none" strokeLinecap="butt" strokeLinejoin="miter" fill="none">
         {boiskaW.map((b) => (
           <g key={b.i} transform={przes(b)}>

@@ -47,6 +47,16 @@ export interface FarbaWlasna {
   ekran: string;
 }
 
+/** Logo inwestora malowane z szablonu na nawierzchni. */
+export interface LogoInwestora {
+  nazwa: string; // nazwa pliku
+  svg: string; // treść pliku SVG (oczyszczana przy rysowaniu)
+  x2: number; // środek w pół-płytkach
+  y2: number;
+  szerokoscCm: number;
+  obrot: 0 | 90 | 180 | 270;
+}
+
 /** Dane arkusza (tabelka rysunkowa i ustawienia wydruku). Wszystkie pola opcjonalne. */
 export interface DaneArkusza {
   orientacja?: 'pozioma' | 'pionowa';
@@ -74,4 +84,5 @@ export interface Projekt {
   boiska?: Boisko[];
   farbyWlasne?: FarbaWlasna[];
   arkusz?: DaneArkusza;
+  logo?: LogoInwestora;
 }

@@ -16,7 +16,7 @@ Nowy kolor płytki: wystarczy dopisać wiersz w pliku z indeksami. Jeśli w nazw
 - [x] Edytor obrysu i stref (rysowanie, edycja liczbowa, zestawienie na żywo, zapis i odczyt projektu)
 - [x] Arkusz A3 (poziomo i pionowo, opcjonalny widok bez siatki), eksport PDF i Excel
 - [x] Szablony linii sportów i wyposażenie (dopasowane do siatki; zmniejszanie boisk czeka na zasadę)
-- [ ] Wymiarowanie, logo
+- [x] Wymiary kontrolne linii, logo inwestora (SVG), logo Sport Grupa w tabelce
 
 ## Uruchomienie
 ```

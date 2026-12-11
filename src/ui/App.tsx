@@ -13,6 +13,7 @@ import { zapiszPlik } from './zapiszPlik';
 import { Arkusz } from '../arkusz/Arkusz';
 import { arkuszDoPdf, zestawienieDoExcela } from '../arkusz/eksport';
 import type { DaneArkusza } from '../model/projekt';
+import { osadzSvg, polozenieLogo } from '../arkusz/svg';
 
 type Zazn = { rodzaj: 'obrys' | 'strefa' | 'boisko'; i: number } | null;
 type Zakladka = 'nawierzchnia' | 'boiska' | 'arkusz';
@@ -203,6 +204,13 @@ export function App() {
   const geometrie = usunZbedneLinieKoncowe(boiska.map((b) => (b.ukryte ? null : boiskoNaRysunku(b, model.bokPlytkiCm, 'siatka' in wynik ? wynik.siatka : undefined))));
   const boiskaGeo = geometrie.map((g, i) => (g ? { geo: g, kolor: farba(boiska[i].farba).ekran } : null));
   const zest = 'zest' in wynik ? wynik.zest : null;
+  const logoDane = (() => {
+    if (!projekt.logo) return null;
+    try {
+      const o = osadzSvg(projekt.logo.svg);
+      return { ...o, ...polozenieLogo(projekt.logo, o, model.bokPlytkiCm) };
+    } catch { return null; }
+  })();
   const legenda = [...new Set(boiska.filter((b) => !b.ukryte).map((b) => b.farba))].map((f) => ({
     nazwa: farba(f).nazwa, ekran: farba(f).ekran,
     sporty: [...new Set(boiska.filter((b) => b.farba === f && !b.ukryte).map((b) => opisSportu(b.sport).nazwa.split(' – ')[0].split(' (')[0]))],
@@ -248,6 +256,52 @@ export function App() {
               </div>
               <p className="maly">Boisko staje na środku zaznaczonego pola (np. pola gry z sekcji „Kolory płytek”), a gdy nic nie jest zaznaczone, na środku głównego prostokąta. Linie są dopasowane do siatki: każda leży na łączeniu albo na środku płytki. Boisko łapiesz myszą i przeciągasz na miejsce. Rozmiar zmieniasz, ciągnąc za uchwyty na rogach i krawędziach (o całe płytki; róg z Shift zachowuje proporcje). Przycisk ⧉ powiela boisko, a kłódka 🔒 blokuje gotowe boisko, żeby nie przesunąć go przy dokładaniu kolejnych; poprawki robisz polami x i y albo strzałkami (pół płytki, z Shift 5 płytek). Widok przesuwasz z przytrzymaną spacją. Linie, które wypadają przy granicy dwóch kolorów płytek, przechodzą dokładnie na tę granicę.</p>
               <p className="maly">{opisSportu(nowySport).przepisy}.</p>
+            </section>
+            <section>
+              <h3>Logo inwestora</h3>
+              {!projekt.logo && (
+                <>
+                  <label className="przycisk">Wczytaj logo (SVG)…<input type="file" accept=".svg,image/svg+xml" hidden onChange={async (e) => {
+                    const f = e.target.files?.[0];
+                    e.target.value = '';
+                    if (!f) return;
+                    try {
+                      const tekst = await f.text();
+                      const o = osadzSvg(tekst);
+                      const r = glowny ?? { x: 0, y: 0, w: 10, h: 10 };
+                      const szer = Math.round(Math.min(400, (Math.min(r.w, r.h) * model.bokPlytkiCm) / 3));
+                      zmien((p) => { p.logo = { nazwa: f.name, svg: tekst, x2: 2 * r.x + r.w, y2: 2 * r.y + r.h, szerokoscCm: szer, obrot: 0 }; return p; });
+                      void o;
+                    } catch (err) { setKomunikat(`Nie udało się wczytać logo: ${(err as Error).message}`); }
+                  }} /></label>
+                  <p className="maly">Plik wektorowy SVG. Logo staje na środku głównego prostokąta; wielkość i miejsce ustawiasz poniżej. Logo jest malowane z szablonu, a ekipa liczy z rysunku, na których płytkach leży.</p>
+                </>
+              )}
+              {projekt.logo && (() => {
+                const l = projekt.logo;
+                const ust = (f: (q: NonNullable<Projekt['logo']>) => void) => zmien((p) => { f(p.logo!); return p; });
+                return (
+                  <div className="element">
+                    <div className="naglowek"><b>{l.nazwa}</b><button className="usun" title="Usuń logo" onClick={() => zmien((p) => { delete p.logo; return p; })}>×</button></div>
+                    {!logoDane && <p className="ostrzezenie">⚠ Nie udało się odczytać pliku SVG.</p>}
+                    <span className="pola dwa">
+                      szer. [cm]<input type="number" min={10} step={1} value={l.szerokoscCm} onChange={(e) => e.target.value !== '' && ust((q) => { q.szerokoscCm = Math.max(10, Number(e.target.value)); })} />
+                      wys. [cm]<input type="number" disabled value={logoDane ? Math.round(logoDane.wysCm) : ''} />
+                    </span>
+                    <span className="pola dwa">
+                      środek x<input type="number" step={0.5} value={l.x2 / 2} onChange={(e) => e.target.value !== '' && ust((q) => { q.x2 = Math.round(Number(e.target.value) * 2); })} />
+                      y<input type="number" step={0.5} value={l.y2 / 2} onChange={(e) => e.target.value !== '' && ust((q) => { q.y2 = Math.round(Number(e.target.value) * 2); })} />
+                    </span>
+                    <div className="wiersz">Obrót
+                      <span className="przyciski">
+                        {([0, 90, 180, 270] as const).map((o) => <button key={o} className={l.obrot === o ? 'aktywny' : ''} onClick={() => ust((q) => { q.obrot = o; })}>{o}°</button>)}
+                      </span>
+                    </div>
+                    {glowny && <button onClick={() => ust((q) => { q.x2 = 2 * glowny.x + glowny.w; q.y2 = 2 * glowny.y + glowny.h; })}>Na środek głównego prostokąta</button>}
+                    {logoDane && <p className="maly">Logo leży na płytkach: w poziomie od {Math.floor(logoDane.x1) + 1} do {Math.ceil(logoDane.x2)}, w pionie od {Math.floor(logoDane.y1) + 1} do {Math.ceil(logoDane.y2)} (licząc od lewego górnego rogu siatki).</p>}
+                  </div>
+                );
+              })()}
             </section>
             <section>
               <h3>Boiska na nawierzchni</h3>
@@ -488,7 +542,8 @@ export function App() {
         {zakladka === 'arkusz' && 'siatka' in wynik && wynik.siatka && zest ? (
           <div className="podgladArkusza">
             <Arkusz ref={arkuszRef} projekt={projekt} katalog={katalog} model={model} siatka={wynik.siatka} zest={zest}
-              boiska={boiskaGeo.flatMap((b) => (b ? [b] : []))} legenda={legenda} kolorEkranu={ekran} />
+              boiska={boiskaGeo.flatMap((b, i) => (b ? [{ ...b, kontrolne: boiska.findIndex((q) => !q.ukryte && q.sport === boiska[i].sport) === i }] : []))}
+              legenda={legenda} kolorEkranu={ekran} logo={logoDane ?? undefined} glowny={glowny} />
           </div>
         ) : 'siatka' in wynik && wynik.siatka ? (
           <Rzut projekt={projekt} siatka={wynik.siatka} katalog={katalog} model={model} narzedzie={narzedzie}
@@ -497,6 +552,7 @@ export function App() {
             onWybierzBoisko={(i) => setZazn(i === null ? null : { rodzaj: 'boisko', i })}
             onPrzesunBoisko={(i, dx2, dy2) => zmienBoisko(i, (q) => { q.x2 += dx2; q.y2 += dy2; })}
             onZmienBoisko={(i, nowy) => zmien((p) => { p.boiska![i] = structuredClone(nowy); return p; })}
+            logo={logoDane ? { html: logoDane.html, transform: logoDane.transform } : undefined}
             onNarysuj={narysuj} />
         ) : <div className="komunikat">{'blad' in wynik ? wynik.blad : ''}</div>}
       </main>
