@@ -112,7 +112,7 @@ export function Rzut({ projekt, siatka: s, katalog, model, narzedzie, pokazSiatk
   const zb = zaznaczenie?.rodzaj === 'boisko' ? boiskaW.find((b) => b.i === zaznaczenie.i) : undefined;
   // uchwyty: narożniki i środki krawędzi granicy boiska (kolejność punktów granicy: x1y1, x2y1, x2y2, x1y2)
   const UCHWYTY_NAROZA: [number, number][] = [[-1, -1], [1, -1], [1, 1], [-1, 1]];
-  const uchwyty = zb && trybBoisk && !ciag
+  const uchwyty = zb && trybBoisk && !ciag && !zb.dane.zablokowane
     ? zb.geo.granica.flatMap((p, k) => {
         const q = zb.geo.granica[(k + 1) % 4];
         const [ux, uy] = UCHWYTY_NAROZA[k], [vx, vy] = UCHWYTY_NAROZA[(k + 1) % 4];
@@ -126,6 +126,7 @@ export function Rzut({ projekt, siatka: s, katalog, model, narzedzie, pokazSiatk
   const zaznBoisko = zb?.geo.granica;
   const trafione = (x: number, y: number) => {
     for (let k = boiska.length - 1; k >= 0; k--) {
+      if (boiska[k].dane.zablokowane) continue; // zablokowanego boiska nie da się złapać
       const g = boiska[k].geo.granica;
       const xs = g.map((p) => p[0]), ys = g.map((p) => p[1]);
       if (x >= Math.min(...xs) && x <= Math.max(...xs) && y >= Math.min(...ys) && y <= Math.max(...ys)) return boiska[k].i;
@@ -152,7 +153,7 @@ export function Rzut({ projekt, siatka: s, katalog, model, narzedzie, pokazSiatk
           if (u && zb) { setRozm({ i: zb.i, ux: u.ux, uy: u.uy, sx: p.fx, sy: p.fy, nowy: zb.dane }); return; }
           // najpierw zaznaczone boisko (gdy boiska się nakładają), potem najwyższe trafione
           const g = zb?.geo.granica;
-          const wZazn = g && p.fx >= Math.min(...g.map((q) => q[0])) && p.fx <= Math.max(...g.map((q) => q[0])) && p.fy >= Math.min(...g.map((q) => q[1])) && p.fy <= Math.max(...g.map((q) => q[1]));
+          const wZazn = g && !zb!.dane.zablokowane && p.fx >= Math.min(...g.map((q) => q[0])) && p.fx <= Math.max(...g.map((q) => q[0])) && p.fy >= Math.min(...g.map((q) => q[1])) && p.fy <= Math.max(...g.map((q) => q[1]));
           const i = wZazn ? zb!.i : trafione(p.fx, p.fy);
           onWybierzBoisko(i);
           if (i !== null) setCiag({ i, sx: p.fx, sy: p.fy, dx2: 0, dy2: 0 });

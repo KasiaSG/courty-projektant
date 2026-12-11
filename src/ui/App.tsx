@@ -77,7 +77,7 @@ export function App() {
     const h = (e: KeyboardEvent) => {
       const pole = ['INPUT', 'SELECT', 'TEXTAREA'].includes((e.target as HTMLElement).tagName);
       // Strzałki przesuwają zaznaczone boisko o pół płytki (z Shift o 5 płytek).
-      if (!pole && zazn?.rodzaj === 'boisko' && e.key.startsWith('Arrow')) {
+      if (!pole && zazn?.rodzaj === 'boisko' && e.key.startsWith('Arrow') && !projekt.boiska?.[zazn.i]?.zablokowane) {
         e.preventDefault();
         const k = e.shiftKey ? 10 : 1;
         const [dx, dy] = { ArrowLeft: [-k, 0], ArrowRight: [k, 0], ArrowUp: [0, -k], ArrowDown: [0, k] }[e.key] ?? [0, 0];
@@ -250,7 +250,7 @@ export function App() {
                 </select>
                 <button className="glowny" onClick={dodajBoisko}>Dodaj</button>
               </div>
-              <p className="maly">Boisko staje na środku zaznaczonego pola (np. pola gry z sekcji „Kolory płytek”), a gdy nic nie jest zaznaczone, na środku głównego prostokąta. Linie są dopasowane do siatki: każda leży na łączeniu albo na środku płytki. Boisko łapiesz myszą i przeciągasz na miejsce. Rozmiar zmieniasz, ciągnąc za uchwyty na rogach i krawędziach (o całe płytki; róg z Shift zachowuje proporcje). Przycisk ⧉ powiela boisko; poprawki robisz polami x i y albo strzałkami (pół płytki, z Shift 5 płytek). Widok przesuwasz z przytrzymaną spacją. Linie, które wypadają przy granicy dwóch kolorów płytek, przechodzą dokładnie na tę granicę.</p>
+              <p className="maly">Boisko staje na środku zaznaczonego pola (np. pola gry z sekcji „Kolory płytek”), a gdy nic nie jest zaznaczone, na środku głównego prostokąta. Linie są dopasowane do siatki: każda leży na łączeniu albo na środku płytki. Boisko łapiesz myszą i przeciągasz na miejsce. Rozmiar zmieniasz, ciągnąc za uchwyty na rogach i krawędziach (o całe płytki; róg z Shift zachowuje proporcje). Przycisk ⧉ powiela boisko, a kłódka 🔒 blokuje gotowe boisko, żeby nie przesunąć go przy dokładaniu kolejnych; poprawki robisz polami x i y albo strzałkami (pół płytki, z Shift 5 płytek). Widok przesuwasz z przytrzymaną spacją. Linie, które wypadają przy granicy dwóch kolorów płytek, przechodzą dokładnie na tę granicę.</p>
               <p className="maly">{opisSportu(nowySport).przepisy}.</p>
             </section>
             <section>
@@ -260,17 +260,23 @@ export function App() {
                 const op = opisSportu(b.sport);
                 const wlasna = projekt.farbyWlasne?.find((f) => f.id === b.farba);
                 return (
-                  <div key={i} className={`element ${zazn?.rodzaj === 'boisko' && zazn.i === i ? 'wybrany' : ''}`} onClick={() => setZazn({ rodzaj: 'boisko', i })} onFocus={() => setZazn({ rodzaj: 'boisko', i })}>
+                  <div key={i} className={`element ${zazn?.rodzaj === 'boisko' && zazn.i === i ? 'wybrany' : ''} ${b.zablokowane ? 'zablokowany' : ''}`} onClick={() => setZazn({ rodzaj: 'boisko', i })} onFocus={() => setZazn({ rodzaj: 'boisko', i })}>
                     <div className="naglowek">
                       <b>{op.nazwa}</b>
                       <label className="maly" title="Ukryj na rysunku"><input type="checkbox" checked={!b.ukryte} onChange={(e) => zmienBoisko(i, (q) => (q.ukryte = !e.target.checked))} /> widoczne</label>
+                      <button className={`klodka ${b.zablokowane ? 'aktywny' : ''}`} title={b.zablokowane ? 'Odblokuj boisko' : 'Zablokuj boisko (nie da się go przesunąć ani zmienić)'}
+                        onClick={(e) => { e.stopPropagation(); zmienBoisko(i, (q) => { if (q.zablokowane) delete q.zablokowane; else q.zablokowane = true; }); }}>
+                        {b.zablokowane ? '🔒' : '🔓'}
+                      </button>
                       <button title="Powiel boisko (kopia obok, z tymi samymi wymiarami i farbą)" onClick={(e) => {
                         e.stopPropagation();
-                        zmien((p) => { const k = structuredClone(p.boiska![i]); k.x2 += 10; k.y2 += 10; p.boiska!.splice(i + 1, 0, k); return p; });
+                        zmien((p) => { const k = structuredClone(p.boiska![i]); delete k.zablokowane; k.x2 += 10; k.y2 += 10; p.boiska!.splice(i + 1, 0, k); return p; });
                         setZazn({ rodzaj: 'boisko', i: i + 1 });
                       }}>⧉</button>
-                      <button className="usun" title="Usuń" onClick={(e) => { e.stopPropagation(); zmien((p) => (p.boiska!.splice(i, 1), p)); setZazn(null); }}>×</button>
+                      <button className="usun" title={b.zablokowane ? 'Najpierw odblokuj boisko' : 'Usuń'} disabled={b.zablokowane} onClick={(e) => { e.stopPropagation(); zmien((p) => (p.boiska!.splice(i, 1), p)); setZazn(null); }}>×</button>
                     </div>
+                    {b.zablokowane && <p className="maly">Boisko zablokowane: nie można go złapać, przesunąć ani zmienić. Odblokujesz je kłódką.</p>}
+                    <fieldset className="blokada" disabled={!!b.zablokowane}>
                     <label className="wiersz">Farba linii
                       <span className="wyborKoloru">
                         <i style={{ background: farba(b.farba).ekran }} />
@@ -317,6 +323,7 @@ export function App() {
                       <button onClick={() => zmienBoisko(i, (q) => { delete q.dlugosc; delete q.szerokosc; delete q.slupki; })}>Wymiary wg przepisów</button>
                     )}
                     {!jedenKosz(b.sport) && (b.dlugosc !== undefined || b.szerokosc !== undefined) && <p className="maly">Zmniejszone boisko: na razie skracane są tylko linie zewnętrzne, pole pod koszem i łuki zostają wg przepisów (czekamy na zasadę zmniejszania).</p>}
+                    </fieldset>
                   </div>
                 );
               })}

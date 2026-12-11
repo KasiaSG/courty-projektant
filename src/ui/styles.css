@@ -112,3 +112,7 @@ main { grid-area: rzut; position: relative; overflow: hidden; background: #e9ebe
 .zaznaczenieTlo.slabe { fill: rgba(255,47,110,.07); }
 .uchwyt { fill: #fff; stroke: #ff2f6e; stroke-width: 1.5px; }
 .podpisRozmiaru { fill: var(--tekst); paint-order: stroke; stroke: #fff; font-weight: 600; }
+.blokada { border: 0; padding: 0; margin: 0; display: grid; gap: 6px; min-width: 0; }
+.blokada:disabled { opacity: .55; }
+.element.zablokowany { background: #f6f7f5; }
+.klodka.aktywny { background: #fff4d6; border-color: #e0b84a; }

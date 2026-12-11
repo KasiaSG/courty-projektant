@@ -34,6 +34,8 @@ export interface Boisko {
   dlugosc?: number; // cm, gdy boisko zmniejszone
   szerokosc?: number;
   slupki?: number; // odległość słupków od linii bocznej, cm
+  /** Zablokowane boisko: nie da się go złapać, przesunąć, zmienić rozmiaru ani ustawień linii. */
+  zablokowane?: boolean;
   ukryte?: boolean;
 }
 
