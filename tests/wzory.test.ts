@@ -109,3 +109,15 @@ describe('pole dodane w obrysie', () => {
     expect([il(SZARY), il(NIEB), il(SZAFIR)]).toEqual([100, 11, 1]);
   });
 });
+
+describe('nowe kolory dopisane tylko w pliku z indeksami', () => {
+  it('Courty Basic z RAL z palety Courty 2 dostaje nazwę i kolor ekranowy bez zmian w konfiguracji', () => {
+    const k = zbudujKatalog(
+      [{ indeks: 'M-20-250-001', nazwaMagazynowa: 'Płytka COURTY BASIC pomarańczowa RAL2003' },
+       { indeks: 'M-20-250-002', nazwaMagazynowa: 'Płytka modułowa COURTY BASIC, 33x33 szara RAL7040' }],
+      [], konf);
+    const nowy = k.kolory.find((c) => c.indeks === 'M-20-250-002')!;
+    expect([nowy.modelId, nowy.kolor, nowy.ral, nowy.ekran]).toEqual(['CB', 'szary', '7040', '#9DA3A6']);
+    expect(k.ostrzezenia.some((o) => o.includes('M-20-250-002'))).toBe(false);
+  });
+});

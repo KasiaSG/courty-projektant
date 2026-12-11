@@ -99,3 +99,29 @@ describe('linia końcowa dodatkowego kosza', () => {
     expect(k!.linie.some((l) => l.koncowaKosza)).toBe(true);
   });
 });
+
+import { zmienRozmiar } from '../src/sporty/rozmiar';
+
+describe('zmiana rozmiaru uchwytami', () => {
+  const b = { sport: 'siatkowka' as const, x2: 100, y2: 60, obrot: 0 as const, farba: 'bialy' };
+  it('krawędź przesuwa się o całe płytki, przeciwległa zostaje', () => {
+    const n = zmienRozmiar(b, 25.62, 1, 0, 3.4, 0, false);
+    expect(n.dlugosc).toBeCloseTo(1800 + 3 * 25.62, 6);
+    expect([n.x2, n.y2]).toEqual([103, 60]); // środek o 1,5 płytki
+    expect(n.szerokosc).toBeUndefined();
+  });
+  it('róg bez Shift zmienia osobno długość i szerokość', () => {
+    const n = zmienRozmiar(b, 25.62, -1, 1, -2, 1, false);
+    expect(n.dlugosc).toBeCloseTo(1800 + 2 * 25.62, 6);
+    expect(n.szerokosc).toBeCloseTo(900 + 25.62, 6);
+  });
+  it('róg z Shift zachowuje proporcje', () => {
+    const n = zmienRozmiar(b, 25.62, 1, 1, 6, 0, true);
+    expect(n.dlugosc! / n.szerokosc!).toBeCloseTo(2, 1);
+  });
+  it('działa po obrocie o 90°', () => {
+    const n = zmienRozmiar({ ...b, obrot: 90 }, 25.62, 1, 0, 0, 2, false); // długość wzdłuż osi y rysunku
+    expect(n.dlugosc).toBeCloseTo(1800 + 2 * 25.62, 6);
+    expect([n.x2, n.y2]).toEqual([100, 62]);
+  });
+});

@@ -13,6 +13,7 @@ Pełne ustalenia są w projekcie claude.ai „Schematy boisk” (dokument „Spe
 ## Dane
 - `dane/Płytki - indeksy.xlsx`, `dane/Obrzeża - indeksy.xlsx`: listy zasobów z programu magazynowego, czytane bez przeróbek.
 - `dane/konfiguracja.json`: modele, pomijane indeksy, nazwy kolorów, kolory ekranowe, farby. Palety płytek i farb muszą być rozszerzalne bez zmian w kodzie.
+- Nowy indeks bez wpisu w konfiguracji dostaje nazwę koloru i kolor ekranowy z wpisu o tym samym RAL (np. Courty Basic w palecie Courty 2).
 - Pomijaj Courty 3 (M-20-280-*), Courty Flex 4 (M-20-300-*) i M-20-260-018.
 
 ## Zasady liczenia (testy w `tests/`)

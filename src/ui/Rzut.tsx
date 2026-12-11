@@ -3,8 +3,10 @@ import { useMemo, useRef, useState } from 'react';
 import type { Katalog, ModelPlytki } from '../catalog/katalog';
 import type { Siatka } from '../calc/siatka';
 import type { ProstokatPlytek, Projekt } from '../model/projekt';
-import type { BoiskoNaRysunku } from '../sporty/geometria';
-import { SZEROKOSC_LINII, type Pkt } from '../sporty/szablony';
+import { boiskoNaRysunku, type BoiskoNaRysunku } from '../sporty/geometria';
+import { zmienRozmiar } from '../sporty/rozmiar';
+import type { Boisko } from '../model/projekt';
+import { SZEROKOSC_LINII, jedenKosz, opisSportu, type Pkt } from '../sporty/szablony';
 
 export type Narzedzie = 'wybierz' | 'dodaj' | 'odejmij' | 'strefa';
 
@@ -17,21 +19,24 @@ interface Props {
   pokazSiatke: boolean;
   spacja: boolean; // przytrzymana spacja = przesuwanie widoku (jak w Photoshopie)
   zaznaczenie: { rodzaj: 'obrys' | 'strefa' | 'boisko'; i: number } | null;
-  boiska: { geo: BoiskoNaRysunku; kolor: string; i: number }[];
+  boiska: { geo: BoiskoNaRysunku; kolor: string; i: number; dane: Boisko }[];
   /** Zakładka „Boiska i linie”: przeciąganie łapie boisko (spacja nadal przesuwa widok). */
   trybBoisk: boolean;
   onWybierzBoisko: (i: number | null) => void;
   onPrzesunBoisko: (i: number, dx2: number, dy2: number) => void;
+  onZmienBoisko: (i: number, b: Boisko) => void;
   onNarysuj: (r: ProstokatPlytek) => void;
 }
 
 const GRAFIT = '#4A5052';
 
-export function Rzut({ projekt, siatka: s, katalog, model, narzedzie, pokazSiatke, spacja, zaznaczenie, boiska, trybBoisk, onWybierzBoisko, onPrzesunBoisko, onNarysuj }: Props) {
+export function Rzut({ projekt, siatka: s, katalog, model, narzedzie, pokazSiatke, spacja, zaznaczenie, boiska, trybBoisk, onWybierzBoisko, onPrzesunBoisko, onZmienBoisko, onNarysuj }: Props) {
   const svg = useRef<SVGSVGElement>(null);
   const [start, setStart] = useState<{ x: number; y: number } | null>(null);
   const [kursor, setKursor] = useState<{ x: number; y: number } | null>(null);
   const [ciag, setCiag] = useState<{ i: number; sx: number; sy: number; dx2: number; dy2: number } | null>(null);
+  // zmiana rozmiaru: uchwyt (ux, uy) w układzie lokalnym boiska, podgląd nowego boiska
+  const [rozm, setRozm] = useState<{ i: number; ux: number; uy: number; sx: number; sy: number; nowy: Boisko } | null>(null);
   const e = model.obrzezeCm / model.bokPlytkiCm; // grubość obrzeża w płytkach
 
   const kolorEkranu = (indeks: string) =>
@@ -100,7 +105,24 @@ export function Rzut({ projekt, siatka: s, katalog, model, narzedzie, pokazSiatk
     ? (zaznaczenie.rodzaj === 'obrys' ? projekt.obrys[zaznaczenie.i] : projekt.strefy[zaznaczenie.i]) ?? null
     : null;
   const przes = (b: { i: number }) => (ciag && ciag.i === b.i ? `translate(${ciag.dx2 / 2} ${ciag.dy2 / 2})` : undefined);
-  const zb = zaznaczenie?.rodzaj === 'boisko' ? boiska.find((b) => b.i === zaznaczenie.i) : undefined;
+  // podczas zmiany rozmiaru rysujemy boisko z nowymi wymiarami
+  const boiskaW = rozm
+    ? boiska.map((b) => (b.i === rozm.i ? { ...b, geo: boiskoNaRysunku(rozm.nowy, model.bokPlytkiCm, s), dane: rozm.nowy } : b))
+    : boiska;
+  const zb = zaznaczenie?.rodzaj === 'boisko' ? boiskaW.find((b) => b.i === zaznaczenie.i) : undefined;
+  // uchwyty: narożniki i środki krawędzi granicy boiska (kolejność punktów granicy: x1y1, x2y1, x2y2, x1y2)
+  const UCHWYTY_NAROZA: [number, number][] = [[-1, -1], [1, -1], [1, 1], [-1, 1]];
+  const uchwyty = zb && trybBoisk && !ciag
+    ? zb.geo.granica.flatMap((p, k) => {
+        const q = zb.geo.granica[(k + 1) % 4];
+        const [ux, uy] = UCHWYTY_NAROZA[k], [vx, vy] = UCHWYTY_NAROZA[(k + 1) % 4];
+        return [
+          { x: p[0], y: p[1], ux, uy },
+          { x: (p[0] + q[0]) / 2, y: (p[1] + q[1]) / 2, ux: ux === vx ? ux : 0, uy: uy === vy ? uy : 0 },
+        ];
+      })
+    : [];
+  const pxNaPlytke = () => (svg.current ? Math.max(vb.w / svg.current.clientWidth, vb.h / svg.current.clientHeight) : 0.1);
   const zaznBoisko = zb?.geo.granica;
   const trafione = (x: number, y: number) => {
     for (let k = boiska.length - 1; k >= 0; k--) {
@@ -125,6 +147,9 @@ export function Rzut({ projekt, siatka: s, katalog, model, narzedzie, pokazSiatk
         (ev.target as Element).setPointerCapture?.(ev.pointerId);
         if (trybBoisk && !spacja) {
           const p = wPlytkach(ev);
+          const prog = 9 * pxNaPlytke();
+          const u = uchwyty.find((h) => Math.abs(h.x - p.fx) <= prog && Math.abs(h.y - p.fy) <= prog);
+          if (u && zb) { setRozm({ i: zb.i, ux: u.ux, uy: u.uy, sx: p.fx, sy: p.fy, nowy: zb.dane }); return; }
           // najpierw zaznaczone boisko (gdy boiska się nakładają), potem najwyższe trafione
           const g = zb?.geo.granica;
           const wZazn = g && p.fx >= Math.min(...g.map((q) => q[0])) && p.fx <= Math.max(...g.map((q) => q[0])) && p.fy >= Math.min(...g.map((q) => q[1])) && p.fy <= Math.max(...g.map((q) => q[1]));
@@ -145,13 +170,19 @@ export function Rzut({ projekt, siatka: s, katalog, model, narzedzie, pokazSiatk
           return;
         }
         const p = wPlytkach(ev);
+        if (rozm) {
+          const pocz = boiska.find((b) => b.i === rozm.i)!.dane;
+          setRozm({ ...rozm, nowy: zmienRozmiar(pocz, model.bokPlytkiCm, rozm.ux, rozm.uy, p.fx - rozm.sx, p.fy - rozm.sy, ev.shiftKey) });
+          return;
+        }
         if (ciag) { setCiag({ ...ciag, dx2: Math.round((p.fx - ciag.sx) * 2), dy2: Math.round((p.fy - ciag.sy) * 2) }); return; }
         setKursor(p);
       }}
       onPointerUp={() => {
         if (podglad && podglad.w > 0 && podglad.h > 0) onNarysuj(podglad);
         if (ciag && (ciag.dx2 || ciag.dy2)) onPrzesunBoisko(ciag.i, ciag.dx2, ciag.dy2);
-        setStart(null); setChwyt(null); setCiag(null);
+        if (rozm) onZmienBoisko(rozm.i, rozm.nowy);
+        setStart(null); setChwyt(null); setCiag(null); setRozm(null);
       }}
       onPointerLeave={() => !start && setKursor(null)}
     >
@@ -177,7 +208,7 @@ export function Rzut({ projekt, siatka: s, katalog, model, narzedzie, pokazSiatk
         <rect x={s.x0} y={s.y0} width={s.w} height={s.h} fill="url(#siatka)" clipPath="url(#obrysClip)" pointerEvents="none" />
       )}
       <g pointerEvents="none" strokeLinecap="butt" strokeLinejoin="miter" fill="none">
-        {boiska.map((b) => (
+        {boiskaW.map((b) => (
           <g key={b.i} transform={przes(b)}>
             {b.geo.linie.map((l, j) => {
               const P = l.zamknieta ? 'polygon' : 'polyline';
@@ -200,6 +231,24 @@ export function Rzut({ projekt, siatka: s, katalog, model, narzedzie, pokazSiatk
           <polygon points={pts(zaznBoisko)} className="zaznaczenieTlo slabe" />
           <polygon points={pts(zaznBoisko)} className="zaznaczenie" vectorEffect="non-scaling-stroke" />
         </g>
+      )}
+      {uchwyty.length > 0 && (
+        <g pointerEvents="none">
+          {uchwyty.map((h, k) => {
+            const r = 4.5 * pxNaPlytke();
+            return <rect key={k} x={h.x - r} y={h.y - r} width={2 * r} height={2 * r} className="uchwyt" vectorEffect="non-scaling-stroke" />;
+          })}
+        </g>
+      )}
+      {rozm && (
+        <text x={zb ? (zb.geo.granica[0][0] + zb.geo.granica[2][0]) / 2 : 0} y={zb ? Math.min(zb.geo.granica[0][1], zb.geo.granica[2][1]) - 12 * pxNaPlytke() : 0}
+          className="podpisRozmiaru" textAnchor="middle" fontSize={13 * pxNaPlytke()} strokeWidth={4 * pxNaPlytke()}>
+          {(() => {
+            const op = opisSportu(rozm.nowy.sport);
+            const L = Math.round(rozm.nowy.dlugosc ?? op.dlugosc), S = Math.round(rozm.nowy.szerokosc ?? op.szerokosc);
+            return jedenKosz(rozm.nowy.sport) ? `szer. ${S} cm, boczne ${L} cm` : `${L} × ${S} cm`;
+          })()}
+        </text>
       )}
       {zazn && (
         <g pointerEvents="none">

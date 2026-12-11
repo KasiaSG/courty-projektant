@@ -15,8 +15,8 @@ type Zakladka = 'nawierzchnia' | 'boiska';
 
 const NARZEDZIA: { id: Narzedzie; nazwa: string; opis: string }[] = [
   { id: 'wybierz', nazwa: 'Przesuwanie', opis: 'Przeciągnij, żeby przesunąć widok; kółko myszy powiększa' },
-  { id: 'dodaj', nazwa: '+ Obrys', opis: 'Przeciągnij, żeby dodać płytki (np. występ)' },
-  { id: 'odejmij', nazwa: '− Obrys', opis: 'Przeciągnij, żeby usunąć płytki (np. wcięcie)' },
+  { id: 'dodaj', nazwa: 'Dodaj obrys', opis: 'Przeciągnij, żeby dodać płytki (np. występ)' },
+  { id: 'odejmij', nazwa: 'Usuń płytki', opis: 'Przeciągnij, żeby usunąć płytki (np. wcięcie)' },
   { id: 'strefa', nazwa: 'Strefa koloru', opis: 'Przeciągnij, żeby pomalować prostokąt płytek wybranym kolorem' },
 ];
 
@@ -250,7 +250,7 @@ export function App() {
                 </select>
                 <button className="glowny" onClick={dodajBoisko}>Dodaj</button>
               </div>
-              <p className="maly">Boisko staje na środku zaznaczonego pola (np. pola gry z sekcji „Kolory płytek”), a gdy nic nie jest zaznaczone, na środku głównego prostokąta. Linie są dopasowane do siatki: każda leży na łączeniu albo na środku płytki. Boisko łapiesz myszą i przeciągasz na miejsce; poprawki robisz polami x i y albo strzałkami (pół płytki, z Shift 5 płytek). Widok przesuwasz z przytrzymaną spacją. Linie, które wypadają przy granicy dwóch kolorów płytek, przechodzą dokładnie na tę granicę.</p>
+              <p className="maly">Boisko staje na środku zaznaczonego pola (np. pola gry z sekcji „Kolory płytek”), a gdy nic nie jest zaznaczone, na środku głównego prostokąta. Linie są dopasowane do siatki: każda leży na łączeniu albo na środku płytki. Boisko łapiesz myszą i przeciągasz na miejsce. Rozmiar zmieniasz, ciągnąc za uchwyty na rogach i krawędziach (o całe płytki; róg z Shift zachowuje proporcje). Przycisk ⧉ powiela boisko; poprawki robisz polami x i y albo strzałkami (pół płytki, z Shift 5 płytek). Widok przesuwasz z przytrzymaną spacją. Linie, które wypadają przy granicy dwóch kolorów płytek, przechodzą dokładnie na tę granicę.</p>
               <p className="maly">{opisSportu(nowySport).przepisy}.</p>
             </section>
             <section>
@@ -264,6 +264,11 @@ export function App() {
                     <div className="naglowek">
                       <b>{op.nazwa}</b>
                       <label className="maly" title="Ukryj na rysunku"><input type="checkbox" checked={!b.ukryte} onChange={(e) => zmienBoisko(i, (q) => (q.ukryte = !e.target.checked))} /> widoczne</label>
+                      <button title="Powiel boisko (kopia obok, z tymi samymi wymiarami i farbą)" onClick={(e) => {
+                        e.stopPropagation();
+                        zmien((p) => { const k = structuredClone(p.boiska![i]); k.x2 += 10; k.y2 += 10; p.boiska!.splice(i + 1, 0, k); return p; });
+                        setZazn({ rodzaj: 'boisko', i: i + 1 });
+                      }}>⧉</button>
                       <button className="usun" title="Usuń" onClick={(e) => { e.stopPropagation(); zmien((p) => (p.boiska!.splice(i, 1), p)); setZazn(null); }}>×</button>
                     </div>
                     <label className="wiersz">Farba linii
@@ -404,9 +409,10 @@ export function App() {
         {'siatka' in wynik && wynik.siatka ? (
           <Rzut projekt={projekt} siatka={wynik.siatka} katalog={katalog} model={model} narzedzie={narzedzie}
             pokazSiatke={pokazSiatke} spacja={spacja} zaznaczenie={zazn}
-            boiska={boiskaGeo.flatMap((b, i) => (b ? [{ ...b, i }] : []))} trybBoisk={zakladka === 'boiska'}
+            boiska={boiskaGeo.flatMap((b, i) => (b ? [{ ...b, i, dane: boiska[i] }] : []))} trybBoisk={zakladka === 'boiska'}
             onWybierzBoisko={(i) => setZazn(i === null ? null : { rodzaj: 'boisko', i })}
             onPrzesunBoisko={(i, dx2, dy2) => zmienBoisko(i, (q) => { q.x2 += dx2; q.y2 += dy2; })}
+            onZmienBoisko={(i, nowy) => zmien((p) => { p.boiska![i] = structuredClone(nowy); return p; })}
             onNarysuj={narysuj} />
         ) : <div className="komunikat">{'blad' in wynik ? wynik.blad : ''}</div>}
       </main>

@@ -8,7 +8,7 @@ oraz Excel z zestawieniem (indeks, nazwa, kolor, ilość, jednostka).
 - `dane/Płytki - indeksy.xlsx`, `dane/Obrzeża - indeksy.xlsx` – listy zasobów z programu magazynowego.
 - `dane/konfiguracja.json` – modele płytek, pomijane indeksy, nazwy kolorów, kolory ekranowe, farby linii.
 
-Nowy kolor płytki: dopisz wiersz w pliku z indeksami i wpis w `kolory` w konfiguracji.
+Nowy kolor płytki: wystarczy dopisać wiersz w pliku z indeksami. Jeśli w nazwie jest RAL, który ma już inny model (np. Courty Basic w kolorach Courty 2), nazwa koloru i kolor na ekranie biorą się z konfiguracji automatycznie. Kolor bez RAL albo z nowym RAL: dopisz też wpis w `kolory` w konfiguracji.
 
 ## Stan
 - [x] Katalog materiałów

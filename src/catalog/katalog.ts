@@ -82,11 +82,14 @@ export function zbudujKatalog(
       continue;
     }
     const naZamowienie = konf.indeksyNaZamowienie.includes(w.indeks);
-    const z = konf.kolory[w.indeks];
+    const auto = kolorZNazwyMagazynowej(w.nazwaMagazynowa);
+    // Brak wpisu dla indeksu: bierzemy nazwę koloru i kolor ekranowy z innego indeksu o tym samym RAL
+    // (np. nowe kolory Courty Basic = paleta Courty 2). Dzięki temu nowy wiersz w pliku z indeksami
+    // wystarczy, bez zmian w konfiguracji.
+    const z = konf.kolory[w.indeks] ?? (auto.ral ? Object.values(konf.kolory).find((k) => k.ral === auto.ral) : undefined);
     if (!z && !naZamowienie) {
       ostrzezenia.push(`Indeks ${w.indeks} nie ma wpisu w konfiguracji – nazwa koloru z programu magazynowego, kolor ekranowy szary.`);
     }
-    const auto = kolorZNazwyMagazynowej(w.nazwaMagazynowa);
     kolory.push({
       indeks: w.indeks,
       modelId: model.id,
